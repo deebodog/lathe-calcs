@@ -78,7 +78,7 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
   const cpz=-r.R-tnr;
   const b0=Math.atan2(0,0-cpz),b1=Math.atan2(rAP-rFP,zAP-cpz);
   let parc="M"+px(0).toFixed(1)+" "+py(rFP).toFixed(1)+" ";
-  for(let i=1;i<=28;i++){const a=b0+(b1-b0)*i/28;parc+="L"+px(cpz+(r.R+tnr)*Math.cos(a)).toFixed(1)+" "+py(cpr+(r.R+tnr)*Math.sin(a)).toFixed(1)+" "}
+  for(let i=1;i<=28;i++){const a=b0+(b1-b0)*i/28;parc+="L"+px(cpz+(r.R+tnr)*Math.cos(a)).toFixed(1)+" "+py(rFP+(r.R+tnr)*Math.sin(a)).toFixed(1)+" "}
   h+=`<path d="${parc}L${px(zEP).toFixed(1)} ${py(rEP).toFixed(1)}" fill="none" stroke="#2e7d32" stroke-width="2"/>`;
   const pfx=px(0),pfy=py(rFP),pax=px(zAP),pay=py(rAP),pex=px(zEP),pey=py(rEP);
   h+=`<circle cx="${pfx}" cy="${pfy}" r="3.5" fill="#2e7d32"/>`;
