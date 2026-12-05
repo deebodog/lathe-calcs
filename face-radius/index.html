@@ -1,33 +1,40 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Chamfer Start Radius</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Chamfer Start Radius Calculator</title>
 <link rel="stylesheet" href="app.css">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
 <header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Adam's Chamfer Start Radius</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
 <div class="g">
-<label>ID / OD <select id="side"><option value="id" selected>ID</option><option value="od">OD</option></select></label>
-<label>Diameter<input id="D" type="number" inputmode="decimal" step="any"></label>
-<label>Chamfer length along Z<input id="L" type="number" inputmode="decimal" step="any"></label>
-<label>Chamfer angle A° from Z<input id="A" type="number" inputmode="decimal" step="any"></label>
-<label>Radius<input id="R" type="number" inputmode="decimal" step="any"></label>
+<label class="f">ID / OD <select id="side"><option value="id" selected>ID</option><option value="od">OD</option></select></label>
+<label>Finished diameter D<input id="D" type="number" inputmode="decimal" step="any"></label>
+<label id="ll"><span id="llcap">Chamfer Z length (from Z0)</span><input id="L" type="number" inputmode="decimal" step="any"></label>
+<label>Chamfer angle A° from Z<input id="A" type="number" inputmode="decimal" step="any"><span class="n" style="margin-top:2px">Measured from the Z axis (0° = along Z, 90° = a face). So 30° from the face is 60° here.</span></label>
+<label>Blend radius R<input id="R" type="number" inputmode="decimal" step="any"></label>
 <label class="f" style="flex-direction:row;align-items:center;gap:8px;display:flex"><input id="shift" type="checkbox">Shift for manual nose-radius comp</label>
 <label id="rl" hidden>Nose radius r (blank = blend R)<input id="tnr" type="number" inputmode="decimal" step="any"></label>
 </div>
-<p class="n">Angle is measured from the Z axis.</p>
-<button type="button" id="go">Calculate</button> <button type="button" id="clr">Clear</button>
-<div id="err"></div><div id="res"></div>
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+<div class="out" id="out" hidden>
+<div><span>t (corner to tangent)</span><b id="to">–</b></div>
+<div><span>Z change</span><b id="zo">–</b></div>
+<div><span>X change (Ø)</span><b id="xo">–</b></div>
+</div>
+<div id="res"></div>
+<div class="fm" id="fm" hidden></div>
 <svg id="svg" viewBox="0 0 320 260" aria-label="Chamfer start radius"></svg>
+<p class="n" id="diagcap">Diagram: Z across (Z0 at the front, chuck to the left), X up. Blue = part profile. Dashed = sharp corner. Green dots = G01 face, arc tangent and chamfer end. The purple circle is the start radius, tangent to the face and to the chamfer.</p>
 <script>
 const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;const n=Number(String(v).trim().replace(/[−–—]/g,"-"));return n}
 function solve(i){
  const side=(i.side==="od"||i.side==="OD")?"od":"id";
  const D=num(i.D),L=num(i.L),A=num(i.A),R=num(i.R);
- if(!(D>0))throw"Diameter must be more than 0";
- if(!(L>0))throw"Chamfer length must be more than 0";
- if(!(R>0))throw"Radius must be more than 0";
- if(!(A>0&&A<90))throw"Angle must be between 0 and 90°";
+ if(!(D>0))throw"Finished diameter D must be more than 0";
+ if(!(L>0))throw"Chamfer Z length must be more than 0";
+ if(!(R>0))throw"Blend radius R must be more than 0";
+ if(!(A>0&&A<90))throw"Chamfer angle A must be more than 0° and less than 90°";
  const rad=A*Math.PI/180,dr=L*Math.tan(rad),Xc=side==="id"?D+2*dr:D-2*dr;
  const t=R*Math.tan((90-A)*Math.PI/180/2),slant=L/Math.cos(rad);
- if(t>slant+1e-12)throw"Radius is too large for this chamfer";
+ if(t>slant+1e-12)throw"Blend radius R is too large for this chamfer";
  const Xf=side==="id"?Xc+2*t:Xc-2*t;
  const Xa=side==="id"?Xc-2*t*Math.sin(rad):Xc+2*t*Math.sin(rad);
  const Za=-t*Math.cos(rad),arc=side==="id"?"G02":"G03";
@@ -39,26 +46,28 @@ function solve(i){
  }
  const cA=Math.cos(rad),sA=Math.sin(rad),sgn=side==="id"?1:-1;
  const XfP=Xf+sgn*2*tnr,XaP=Xa+sgn*2*tnr*(1-cA),ZaP=Za-tnr*(1-sA);
- const XeP=D+sgn*2*tnr*(1-cA),ZeP=-L-tnr*(1-sA),Rp=R+tnr;
+ const Gsh=tnr*(1-Math.tan(rad/2));
+ const XeP=D,ZeP=-L-Gsh,Rp=R+tnr;
  const prog="G01 X"+W(XfP)+" Z0.\n"+arc+" X"+W(XaP)+" Z"+W(ZaP)+" R"+W(Rp)+"\nG01 X"+W(XeP)+" Z"+W(ZeP);
- return{side,D,L,A,R,tnr,shiftOn,dr,Xc,t,Xf,Xa,Za,XfP,XaP,ZaP,XeP,ZeP,Rp,arc,prog};
+ return{side,D,L,A,R,tnr,shiftOn,dr,Xc,t,G:Gsh,Xf,Xa,Za,XfP,XaP,ZaP,XeP,ZeP,Rp,arc,prog};
 }
 if(typeof module!=="undefined")module.exports={solve,W};
 else{
 const $=id=>document.getElementById(id);
-function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
-function setMode(){$("rl").hidden=!$("shift").checked}
+function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy program",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
+function setMode(){$("rl").hidden=!$("shift").checked;$("llcap").textContent=$("shift").checked?"Drawing chamfer Z length (from Z0)":"Chamfer Z length (from Z0)"}
 function save(){try{localStorage.setItem("faceradius",JSON.stringify({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value}))}catch(e){}}
-function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
+function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidden=true;if(cap)cap.hidden=true;return}s.hidden=false;if(cap)cap.hidden=false;
  const id=r.side==="id";
  const rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
  const spanR=Math.max(rF,rC,rA,rD)-Math.min(rF,rC,rA,rD);
- const padR=Math.max(r.R*1.15,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.L*0.2,0.18);
- const rLow=(id?Math.min(rD,rA):Math.min(rF,rC,rA))-padR;
- const rHigh=(id?Math.max(rF,rC):Math.max(rD,rA))+padR;
- const zBack=zE-padZ,zmin=zBack,zmax=Math.max(padZ*0.9,0.25);
- const boxL=14,boxR=248,boxT=26,boxB=198,band=46;
- const plotT=id?boxT:boxT+band,plotB=id?boxB-band:boxB;
+ const padFree=Math.max(r.R*0.85,spanR*0.25,0.2),padMat=Math.max(r.R*0.5,spanR*0.12,0.12);
+ const padZ=Math.max(r.R*0.7,r.L*0.15,0.15);
+ const rLow=(id?Math.min(rD,rA):Math.min(rF,rC,rA))-(id?padFree:padMat);
+ const rHigh=(id?Math.max(rF,rC):Math.max(rD,rA))+(id?padMat:padFree);
+ const zBack=zE-padZ,zmin=zBack,zmax=Math.max(padZ*0.35,0.12);
+ const boxL=16,boxR=304,boxT=28,boxB=215;
+ const plotT=boxT,plotB=boxB;
  const sc=Math.min((boxR-boxL)/Math.max(zmax-zmin,1e-9),(plotB-plotT)/Math.max(rHigh-rLow,1e-9));
  const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=plotB-(plotB-plotT-rW)/2;
  const px=z=>x0+(z-zmin)*sc,py=rad=>yB-(rad-rLow)*sc;
@@ -80,12 +89,12 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  h+=`<circle cx="${ax}" cy="${ay}" r="3.5" fill="#2e7d32"/>`;
  h+=`<circle cx="${ex}" cy="${ey}" r="3.5" fill="#2e7d32"/>`;
  const free=id?1:-1,sgn=id?1:-1,rcx=px(zCen),rcy=py(rCen);
- const ly=224,lx0=px(0),lx1=px(zE);
+ const ly=228,lx0=px(0),lx1=px(zE);
  const boxes=[];
  const tw=str=>Math.max(8,String(str).length*6.2);
  const tbox=(tx,ty,l1,l2,a)=>{const w=Math.max(tw(l1),l2?tw(l2):0)+1,hh=l2?22:12;let x=tx;if(a==="middle")x=tx-w/2;if(a==="end")x=tx-w;return{x,y:ty-9,w,h:hh}};
  const hits=(b,p)=>{p=p==null?4:p;for(const o of boxes){if(b.x<o.x+o.w+p&&b.x+b.w+p>o.x&&b.y<o.y+o.h+p&&b.y+b.h+p>o.y)return true}return false};
- const inView=b=>b.x>=2&&b.y>=2&&b.x+b.w<=318&&b.y+b.h<=214;
+ const inView=b=>b.x>=2&&b.y>=2&&b.x+b.w<=318&&b.y+b.h<=218;
  const add=b=>boxes.push(b);
  const poly=[[fx,fillY],[fx,fy],...arcPts,[ex,ey],[bx,ey],[bx,fillY]];
  const inPoly=(x,y)=>{let n=0;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/((yj-yi)||1e-9)+xi))n++}return n%2===1};
@@ -93,7 +102,7 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  const keep=(x,y,rad)=>add({x:x-rad,y:y-rad,w:rad*2,h:rad*2});
  add(tbox(fx+4,14,"Z0",null,"start"));
  add({x:Math.min(lx0,lx1)-10,y:ly-18,w:Math.abs(lx1-lx0)+20,h:28});
- add({x:248,y:210,w:72,h:50});
+ add({x:240,y:214,w:80,h:46});
  add({x:0,y:232,w:90,h:28});
  keep(fx,fy,9);keep(ax,ay,9);keep(ex,ey,9);keep(cx,cy,7);keep(rcx,rcy,6);
  for(const p of [[fx,fy],...arcPts,[ex,ey]])keep(p[0],p[1],7);
@@ -161,21 +170,31 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  h+=leader(ex,ey,Ep)+pair(Ep.tx,Ep.ty,endL1,endL2,"#1565c0",Ep.anch,"end");
  h+=T(Ap.tx,Ap.ty,aLab,"#333",Ap.anch,"A");
  h+=`<line x1="${lx0}" y1="${ly}" x2="${lx1}" y2="${ly}" stroke="#333" marker-start="url(#cbar)" marker-end="url(#cbar)"/>`+T((lx0+lx1)/2,ly-6,"L "+W(r.L),"#333","middle","L");
- h+=`<line x1="262" y1="248" x2="312" y2="248" stroke="#333" marker-end="url(#cbar)"/>`+T(286,242,"+Z","#333","middle","axis")+`<line x1="262" y1="248" x2="262" y2="218" stroke="#333" marker-end="url(#cbar)"/>`+T(266,224,"+X","#333","start","axis");
- h+=T(16,248,"← chuck","#555","start","chuck");
+ h+=`<line x1="250" y1="248" x2="308" y2="248" stroke="#333" marker-end="url(#cbar)"/>`+T(278,242,"+Z","#333","middle","axis")+`<line x1="250" y1="248" x2="250" y2="218" stroke="#333" marker-end="url(#cbar)"/>`+T(254,224,"+X","#333","start","axis");
+ h+=T(20,248,"← chuck","#555","start","chuck");
  s.innerHTML=h}
 
 function calc(){$("err").textContent="";
  try{const r=solve({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value});
-  let html="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";
+  const rad=r.A*Math.PI/180,zchg=r.t*Math.cos(rad),xchg=2*r.t*Math.sin(rad);
+  $("out").hidden=false;$("to").textContent=W(r.t);$("zo").textContent=W(zchg);$("xo").textContent=W(xchg);
+  let html="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy program</button>";
+  html+="<div style=\"margin-top:8px\"><b>Points (X = diameter)</b><br>Drawing: X"+W(r.Xf)+" Z0.<br>Drawing: X"+W(r.Xa)+" Z"+W(r.Za)+"<br>Drawing: X"+W(r.D)+" Z"+W(-r.L);
   if(r.shiftOn){
-   const rad=r.A*Math.PI/180,dxF=2*r.tnr,dxC=2*r.tnr*(1-Math.cos(rad)),dzC=r.tnr*(1-Math.sin(rad));
-   html+="<div style=\"margin-top:8px\">Drawing: X"+W(r.Xf)+" Z0.<br>Drawing: X"+W(r.Xa)+" Z"+W(r.Za)+"<br>Drawing: X"+W(r.D)+" Z"+W(-r.L)+"<br>Tip-path: X"+W(r.XfP)+" Z0.<br>Tip-path: X"+W(r.XaP)+" Z"+W(r.ZaP)+" R"+W(r.Rp)+"<br>Tip-path: X"+W(r.XeP)+" Z"+W(r.ZeP)+"<br>r "+W(r.tnr)+" · 2r = "+W(dxF)+" · 2r(1 − cos A) = "+W(dxC)+" · r(1 − sin A) = "+W(dzC)+"</div>";
+   html+="<br>Tip-path: X"+W(r.XfP)+" Z0.<br>Tip-path: X"+W(r.XaP)+" Z"+W(r.ZaP)+" R"+W(r.Rp)+"<br>Tip-path: X"+W(r.XeP)+" Z"+W(r.ZeP)+"<br>G = r(1 − tan(A/2)) = "+W(r.G)+" (r "+W(r.tnr)+")<br>Tip-path end: Z"+W(-r.L)+" − "+W(r.G)+" = Z"+W(r.ZeP);
   }
-  $("res").innerHTML=html;$("copy").onclick=()=>copyText(r.prog,$("copy"));draw(r);save()}
- catch(e){$("err").textContent=e;$("res").innerHTML="";draw(null)}}
-$("go").onclick=calc;
-$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("shift").checked=false;setMode();$("err").textContent="";$("res").innerHTML="";draw(null);try{localStorage.removeItem("faceradius")}catch(e){}};
+  html+="</div>";
+  $("res").innerHTML=html;$("copy").onclick=()=>copyText(r.prog,$("copy"));
+  let fm="t = R × tan((90 − A)/2) = "+W(r.R)+" × tan("+(90-r.A)+"° / 2) = "+W(r.t)+"<br>Z change = t × cos(A) = "+W(zchg)+"<br>X change (Ø) = 2 × t × sin(A) = "+W(xchg);
+  if(r.shiftOn){
+   fm+="<br>TNR shift G = r(1 − tan(A/2)) = "+W(r.G)+" (r "+W(r.tnr)+")<br>Tip-path end: Z"+W(-r.L)+" − "+W(r.G)+" = Z"+W(r.ZeP);
+  }
+  const lines=r.prog.split("\n");
+  fm+="<br>"+lines[0]+"<br>"+lines[1]+"<br>"+lines[2];
+  $("fm").hidden=false;$("fm").innerHTML=fm;
+  draw(r);save()}
+ catch(e){$("err").textContent=e;$("res").innerHTML="";$("out").hidden=true;$("fm").hidden=true;draw(null)}}
+$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("shift").checked=false;setMode();$("err").textContent="";$("res").innerHTML="";$("out").hidden=true;$("fm").hidden=true;draw(null);try{localStorage.removeItem("faceradius")}catch(e){}};
 $("shift").onchange=()=>{setMode();calc()};
 $("side").onchange=calc;
 ["D","L","A","R","tnr"].forEach(k=>$(k).oninput=calc);
