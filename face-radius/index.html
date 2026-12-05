@@ -8,7 +8,8 @@
 <label>Chamfer length along Z<input id="L" type="number" inputmode="decimal" step="any"></label>
 <label>Chamfer angle A° from Z<input id="A" type="number" inputmode="decimal" step="any"></label>
 <label>Radius<input id="R" type="number" inputmode="decimal" step="any"></label>
-<label>Nose radius TNR<input id="tnr" type="number" inputmode="decimal" step="any"></label>
+<label class="f" style="flex-direction:row;align-items:center;gap:8px;display:flex"><input id="shift" type="checkbox">Shift for manual nose-radius comp</label>
+<label id="rl" hidden>Nose radius r (blank = blend R)<input id="tnr" type="number" inputmode="decimal" step="any"></label>
 </div>
 <p class="n">Angle is measured from the Z axis.</p>
 <button type="button" id="go">Calculate</button> <button type="button" id="clr">Clear</button>
@@ -30,26 +31,34 @@ function solve(i){
  const Xf=side==="id"?Xc+2*t:Xc-2*t;
  const Xa=side==="id"?Xc-2*t*Math.sin(rad):Xc+2*t*Math.sin(rad);
  const Za=-t*Math.cos(rad),arc=side==="id"?"G02":"G03";
- let tnr=num(i.tnr);if(i.tnr==null||i.tnr==="")tnr=0;
- if(!isFinite(tnr)||tnr<0)throw"Nose radius TNR must be 0 or more";
+ const shiftOn=!!i.shift;
+ let tnr=0;
+ if(shiftOn){
+  tnr=(i.tnr==null||i.tnr==="")?R:num(i.tnr);
+  if(!isFinite(tnr)||!(tnr>0))throw"Nose radius r must be more than 0";
+ }
  const cA=Math.cos(rad),sA=Math.sin(rad),sgn=side==="id"?1:-1;
  const XfP=Xf+sgn*2*tnr,XaP=Xa+sgn*2*tnr*(1-cA),ZaP=Za-tnr*(1-sA);
  const XeP=D+sgn*2*tnr*(1-cA),ZeP=-L-tnr*(1-sA),Rp=R+tnr;
  const prog="G01 X"+W(XfP)+" Z0.\n"+arc+" X"+W(XaP)+" Z"+W(ZaP)+" R"+W(Rp)+"\nG01 X"+W(XeP)+" Z"+W(ZeP);
- return{side,D,L,A,R,tnr,dr,Xc,t,Xf,Xa,Za,XfP,XaP,ZaP,XeP,ZeP,Rp,arc,prog};
+ return{side,D,L,A,R,tnr,shiftOn,dr,Xc,t,Xf,Xa,Za,XfP,XaP,ZaP,XeP,ZeP,Rp,arc,prog};
 }
 if(typeof module!=="undefined")module.exports={solve,W};
 else{
 const $=id=>document.getElementById(id);
 function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
+function setMode(){$("rl").hidden=!$("shift").checked}
+function save(){try{localStorage.setItem("faceradius",JSON.stringify({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value}))}catch(e){}}
 function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
- const id=r.side==="id",tnr=r.tnr||0,rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
+ const id=r.side==="id",shift=!!r.shiftOn&&r.tnr>0;
+ const rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
  const rFP=r.XfP/2,rAP=r.XaP/2,rEP=r.XeP/2,zAP=r.ZaP,zEP=r.ZeP;
- const spanR=Math.max(rF,rC,rA,rD,rFP,rAP,rEP,(tnr?rF+tnr:rF),(tnr?rF-tnr:rF))-Math.min(rF,rC,rA,rD,rFP,rAP,rEP,(tnr?rF+tnr:rF),(tnr?rF-tnr:rF));
- const padR=Math.max(r.R*1.15,r.Rp*0.35,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.Rp*0.35,r.L*0.2,tnr*0.8,0.18);
- const rLow=id?Math.min(rD,rA,rEP,rF-tnr)-padR:Math.min(rF,rC,rA,rFP,rF-tnr)-padR;
- const rHigh=id?Math.max(rF,rC,rFP,rF+tnr)+padR:Math.max(rD,rA,rEP,rF+tnr)+padR;
- const zBack=Math.min(zE,zEP)-padZ,zmin=zBack,zmax=tnr>0?2*tnr+padZ*0.35:padZ*0.2;
+ const xs=shift?[rF,rC,rA,rD,rFP,rAP,rEP]:[rF,rC,rA,rD];
+ const spanR=Math.max.apply(null,xs)-Math.min.apply(null,xs);
+ const padR=Math.max(r.R*1.15,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.L*0.2,shift?Math.abs(zEP-zE):0,0.18);
+ const rLow=id?Math.min(rD,rA,shift?rEP:rD)-padR:Math.min(rF,rC,rA,shift?rFP:rF)-padR;
+ const rHigh=id?Math.max(rF,rC,shift?rFP:rF)+padR:Math.max(rD,rA,shift?rEP:rD)+padR;
+ const zBack=Math.min(zE,shift?zEP:zE)-padZ,zmin=zBack,zmax=padZ*0.2;
  const boxL=16,boxR=248,boxT=28,boxB=200;
  const sc=Math.min((boxR-boxL)/Math.max(zmax-zmin,1e-9),(boxB-boxT)/Math.max(rHigh-rLow,1e-9));
  const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=boxB-(boxB-boxT-rW)/2;
@@ -57,7 +66,7 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  const a0=Math.atan2(rF-rCen,0-zCen),a1=Math.atan2(rA-rCen,zA-zCen);
  let arc="";for(let i=1;i<=28;i++){const a=a0+(a1-a0)*i/28;arc+="L"+px(zCen+r.R*Math.cos(a)).toFixed(1)+" "+py(rCen+r.R*Math.sin(a)).toFixed(1)+" "}
  const T=(x,y,txt,c,a)=>`<text x="${x}" y="${y}" font-size="10" fill="${c||"#000"}" text-anchor="${a||"middle"}">${txt}</text>`;
- const Lbl=(x,y,tx,ty,l1,l2,a,col)=>{col=col||"#1565c0";let o=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="${col}" stroke-width="1"/>`+T(tx,ty-1,l1,col,a);if(l2)o+=T(tx,ty+10,l2,col,a);return o};
+ const Lbl=(x,y,tx,ty,l1,l2,a)=>{let o=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="#1565c0" stroke-width="1"/>`+T(tx,ty-1,l1,"#1565c0",a);if(l2)o+=T(tx,ty+10,l2,"#1565c0",a);return o};
  let h=`<defs><marker id="cbar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>`;
  const fx=px(0),fy=py(rF),ax=px(zA),ay=py(rA),ex=px(zE),ey=py(rD),cx=px(0),cy=py(rC),bx=px(zBack),fillY=id?py(rHigh):py(rLow);
  h+=`<path d="M${fx.toFixed(1)} ${fillY.toFixed(1)} L${fx.toFixed(1)} ${fy.toFixed(1)}${arc}L${ex.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${fillY.toFixed(1)}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>`;
@@ -67,33 +76,17 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  h+=`<circle cx="${px(zCen)}" cy="${py(rCen)}" r="2.5" fill="#6a1b9a"/>`;
  h+=`<line x1="${fx}" y1="14" x2="${fx}" y2="${boxB}" stroke="#c62828" stroke-dasharray="4"/>`+T(fx+4,14,"Z0","#c62828","start");
  h+=`<circle cx="${cx}" cy="${cy}" r="3" fill="#c62828"/>`;
+ const mx=shift?px(0):fx,my=shift?py(rFP):fy,qx=shift?px(zAP):ax,qy=shift?py(rAP):ay,nx=shift?px(zEP):ex,ny=shift?py(rEP):ey;
+ h+=`<circle cx="${mx}" cy="${my}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${qx}" cy="${qy}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${nx}" cy="${ny}" r="3.5" fill="#2e7d32"/>`;
  const free=id?1:-1;
+ const x1=shift?r.XfP:r.Xf,z1s="Z0.",x2=shift?r.XaP:r.Xa,z2=shift?r.ZaP:r.Za,x3=shift?r.XeP:r.D,z3=shift?r.ZeP:-r.L;
+ h+=Lbl(mx,my,mx+14,my+free*22,"X"+W(x1),z1s,"start");
+ h+=Lbl(qx,qy,qx+(shift?4:-8),qy+free*(shift?36:28),"X"+W(x2),"Z"+W(z2),id?"start":"end");
+ h+=Lbl(nx,ny,nx+10,ny+free*26,"X"+W(x3),"Z"+W(z3),"start");
  const rcx=px(zCen),rcy=py(rCen);
  h+=T(rcx-10,rcy+free*8,"R "+W(r.R),"#6a1b9a","end");
- if(tnr>0){
-  const nz=px(tnr),ny=py(rF);
-  h+=`<circle cx="${nz}" cy="${ny}" r="${Math.max(tnr*sc,3)}" fill="none" stroke="#ef6c00" stroke-dasharray="3 2"/>`;
-  h+=`<circle cx="${nz}" cy="${ny}" r="2.5" fill="#ef6c00"/>`;
-  h+=T(px(2*tnr)+8,ny+4,"TNR "+W(tnr),"#ef6c00","start");
-  const cpz=-r.R-tnr;
-  const b0=Math.atan2(0,0-cpz),b1=Math.atan2(rAP-rFP,zAP-cpz);
-  let parc="M"+px(0).toFixed(1)+" "+py(rFP).toFixed(1)+" ";
-  for(let i=1;i<=28;i++){const a=b0+(b1-b0)*i/28;parc+="L"+px(cpz+(r.R+tnr)*Math.cos(a)).toFixed(1)+" "+py(rFP+(r.R+tnr)*Math.sin(a)).toFixed(1)+" "}
-  h+=`<path d="${parc}L${px(zEP).toFixed(1)} ${py(rEP).toFixed(1)}" fill="none" stroke="#2e7d32" stroke-width="2"/>`;
-  const pfx=px(0),pfy=py(rFP),pax=px(zAP),pay=py(rAP),pex=px(zEP),pey=py(rEP);
-  h+=`<circle cx="${pfx}" cy="${pfy}" r="3.5" fill="#2e7d32"/>`;
-  h+=`<circle cx="${pax}" cy="${pay}" r="3.5" fill="#2e7d32"/>`;
-  h+=`<circle cx="${pex}" cy="${pey}" r="3.5" fill="#2e7d32"/>`;
-  h+=Lbl(pfx,pfy,pfx+14,pfy+free*22,"X"+W(r.XfP),"Z0.","start","#2e7d32");
-  h+=Lbl(pex,pey,pex+(id?10:8),pey+free*26,"X"+W(r.XeP),"Z"+W(r.ZeP),"start","#2e7d32");
- }else{
-  h+=`<circle cx="${fx}" cy="${fy}" r="3.5" fill="#2e7d32"/>`;
-  h+=`<circle cx="${ax}" cy="${ay}" r="3.5" fill="#2e7d32"/>`;
-  h+=`<circle cx="${ex}" cy="${ey}" r="3.5" fill="#2e7d32"/>`;
-  h+=Lbl(fx,fy,fx+14,fy+free*22,"X"+W(r.Xf),"Z0.","start");
-  h+=Lbl(ax,ay,ax-8,ay+free*28,"X"+W(r.Xa),"Z"+W(r.Za),id?"start":"end");
-  h+=Lbl(ex,ey,ex+10,ey+free*26,"X"+W(r.D),"Z"+W(-r.L),"start");
- }
  const aa=r.A*Math.PI/180,ar=20,sgn=id?1:-1;
  let ang="";for(let i=0;i<=12;i++){const a=aa*i/12,x=ex+ar*Math.cos(a),y=ey-sgn*ar*Math.sin(a);ang+=(i===0?"M":"L")+x.toFixed(1)+" "+y.toFixed(1)+" "}
  h+=`<path d="${ang}" fill="none" stroke="#333" stroke-width="1"/>`;
@@ -104,13 +97,21 @@ function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
  h+=T(16,248,"← chuck","#555","start");
  s.innerHTML=h}
 function calc(){$("err").textContent="";
- try{const r=solve({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,tnr:$("tnr").value});
-  $("res").innerHTML="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";$("copy").onclick=()=>copyText(r.prog,$("copy"));draw(r)}
+ try{const r=solve({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value});
+  let html="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";
+  if(r.shiftOn){
+   const rad=r.A*Math.PI/180,dxF=2*r.tnr,dxC=2*r.tnr*(1-Math.cos(rad)),dzC=r.tnr*(1-Math.sin(rad));
+   html+="<div style=\"margin-top:8px\">Drawing: X"+W(r.Xf)+" Z0.<br>Drawing: X"+W(r.Xa)+" Z"+W(r.Za)+"<br>Drawing: X"+W(r.D)+" Z"+W(-r.L)+"<br>Tip-path: X"+W(r.XfP)+" Z0.<br>Tip-path: X"+W(r.XaP)+" Z"+W(r.ZaP)+" R"+W(r.Rp)+"<br>Tip-path: X"+W(r.XeP)+" Z"+W(r.ZeP)+"<br>r "+W(r.tnr)+" · 2r = "+W(dxF)+" · 2r(1 − cos A) = "+W(dxC)+" · r(1 − sin A) = "+W(dzC)+"</div>";
+  }
+  $("res").innerHTML=html;$("copy").onclick=()=>copyText(r.prog,$("copy"));draw(r);save()}
  catch(e){$("err").textContent=e;$("res").innerHTML="";draw(null)}}
 $("go").onclick=calc;
-$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("err").textContent="";$("res").innerHTML="";draw(null)};
+$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("shift").checked=false;setMode();$("err").textContent="";$("res").innerHTML="";draw(null);try{localStorage.removeItem("faceradius")}catch(e){}};
+$("shift").onchange=()=>{setMode();calc()};
 $("side").onchange=calc;
 ["D","L","A","R","tnr"].forEach(k=>$(k).oninput=calc);
-$("D").value=130;$("L").value=2;$("A").value=17.5;$("R").value=0.5;calc();
+$("D").value=130;$("L").value=2;$("A").value=17.5;$("R").value=0.5;
+try{const s=JSON.parse(localStorage.getItem("faceradius")||"null");if(s){if(s.side==="id"||s.side==="od")$("side").value=s.side;["D","L","A","R","tnr"].forEach(k=>{if(s[k]!=null)$(k).value=s[k]});$("shift").checked=!!s.shift}}catch(e){}
+setMode();calc();
 }
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>

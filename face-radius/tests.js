@@ -37,37 +37,42 @@ function tipCentre(q){
  return{cX,cZ,dFace:Math.hypot(0-cZ,(q.XfP-cX)/2),dArc:Math.hypot(q.ZaP-cZ,(q.XaP-cX)/2)};
 }
 
-assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:0}).prog,id.prog);
-assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:""}).prog,id.prog);
-assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:null}).prog,id.prog);
-assert.equal(solve({side:"od",D:130,L:2,A:17.5,R:0.5,tnr:0}).prog,od.prog);
+assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5}).prog,id.prog);
+assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:false}).prog,id.prog);
+assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:false,tnr:0.8}).prog,id.prog);
+assert.equal(solve({side:"od",D:130,L:2,A:17.5,R:0.5,shift:false}).prog,od.prog);
 
-const id04=solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:0.4});
+const id04=solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:0.4});
 assert.equal(id04.prog,"G01 X132.794 Z0.\nG02 X131.078 Z-0.629 R0.9\nG01 X130.037 Z-2.28");
 assert.equal(id04.Rp,0.9);
 let c=tipCentre(id04);
 assert.ok(Math.abs(c.dFace-0.9)<1e-9,"ID TNR 0.4 face centre dist");
 assert.ok(Math.abs(c.dArc-0.9)<1e-9,"ID TNR 0.4 arc centre dist");
 
-const od04=solve({side:"od",D:130,L:2,A:17.5,R:0.5,tnr:0.4});
+const od04=solve({side:"od",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:0.4});
 assert.equal(od04.prog,"G01 X127.206 Z0.\nG03 X128.922 Z-0.629 R0.9\nG01 X129.963 Z-2.28");
 c=tipCentre(od04);
 assert.ok(Math.abs(c.dFace-0.9)<1e-9);
 assert.ok(Math.abs(c.dArc-0.9)<1e-9);
 
-const id08=solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:0.8});
+const id08=solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:0.8});
 assert.equal(id08.prog,"G01 X133.594 Z0.\nG02 X131.115 Z-0.909 R1.3\nG01 X130.074 Z-2.559");
-assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:"0.8"}).prog,id08.prog);
+assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:"0.8"}).prog,id08.prog);
 c=tipCentre(id08);
 assert.ok(Math.abs(c.dFace-1.3)<1e-9,"ID TNR 0.8 face centre dist");
 assert.ok(Math.abs(c.dArc-1.3)<1e-9,"ID TNR 0.8 arc centre dist");
 
-const od08=solve({side:"od",D:130,L:2,A:17.5,R:0.5,tnr:0.8});
+const od08=solve({side:"od",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:0.8});
 assert.equal(od08.prog,"G01 X126.406 Z0.\nG03 X128.885 Z-0.909 R1.3\nG01 X129.926 Z-2.559");
 c=tipCentre(od08);
 assert.ok(Math.abs(c.dFace-1.3)<1e-9);
 assert.ok(Math.abs(c.dArc-1.3)<1e-9);
 
-assert.throws(()=>solve({side:"id",D:130,L:2,A:17.5,R:0.5,tnr:-0.1}),/TNR must be 0 or more/);
+const blank=solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:""});
+assert.equal(blank.tnr,0.5);
+assert.equal(blank.Rp,1);
+assert.equal(solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true}).tnr,0.5);
+assert.throws(()=>solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:0}),/Nose radius r/);
+assert.throws(()=>solve({side:"id",D:130,L:2,A:17.5,R:0.5,shift:true,tnr:-0.1}),/Nose radius r/);
 
 console.log("ok  face-radius tests");
