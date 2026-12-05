@@ -11,7 +11,7 @@
 <label>Groove radius<input id="R" type="number" inputmode="decimal" step="any"></label>
 <label>Groove depth<input id="d" type="number" inputmode="decimal" step="any"></label>
 <label>Break (45°)<input id="ch" type="number" inputmode="decimal" step="any"></label>
-<label>Ramp X<input id="xs" type="number" inputmode="decimal" step="any"></label>
+<label>Ramp X (blank = bore − 3.2)<input id="xs" type="number" inputmode="decimal" step="any"></label>
 <label>Depth of cut per pass<input id="a" type="number" inputmode="decimal" step="any"></label>
 <label>Feed F<input id="f" type="number" inputmode="decimal" step="any"></label>
 <label>Finish allowance U (Ø)<input id="u" type="number" inputmode="decimal" step="any"></label>
@@ -32,6 +32,7 @@
 <script>
 const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;const n=Number(String(v).trim().replace(/[−–—]/g,"-"));return n}
+function autoRamp(mean){return Math.floor((mean-3.2)*10+1e-9)/10;}
 function solve(i){
  const D=num(i.D);
  if(!(D>0))throw"Bore Ø must be more than 0";
@@ -44,7 +45,7 @@ function solve(i){
  let zc=num(i.zc);if(!isFinite(zc))throw"Enter the groove centre Z";zc=-Math.abs(zc);
  let ch=i.ch;if(ch==null||ch===""||(typeof ch==="number"&&isNaN(ch)))ch=0.5;else ch=num(ch);
  if(!isFinite(ch)||ch<0)throw"Break must be 0 or more";
- const Xs=num(i.xs);
+ let Xs;if(i.xs==null||i.xs===""||(typeof i.xs==="number"&&isNaN(i.xs)))Xs=autoRamp(mean);else Xs=num(i.xs);
  if(!(Xs>1))throw"Ramp X must be more than 1";
  if(!(Xs<mean-1e-12))throw"Ramp X must be inside the bore";
  const a=num(i.a);
@@ -78,7 +79,7 @@ function solve(i){
   "\nG70 P10 Q40\nG40 G01 X"+W(xOff)+"\nG00 Z50.";
  return{D,mean,R,d,ch,Xs,zc,a,F,u,w,ur,half,zf,ze,bot,rc,Xa,Za,Xb,Zb,Zs,Ze,zApp,xOff,n,relief,s1,arc,prog};
 }
-if(typeof module!=="undefined")module.exports={solve,W};
+if(typeof module!=="undefined")module.exports={solve,W,autoRamp};
 else{
 const $=id=>document.getElementById(id);
 const KEYS=["D","zc","up","lo","R","d","ch","xs","a","f","u","w"];
@@ -112,7 +113,8 @@ function draw(r){const s=$("svg"),box=$("diag");if(!r){s.innerHTML="";box.hidden
  h+=T(px(zL)+4,yb+13,"Ø"+W(r.mean),"#1565c0","start");
  h+=T(px(zL)+4,bB+22,"← chuck","#555","start");
  s.innerHTML=h}
-function calc(){$("err").textContent="";
+function setRampPlaceholder(){const D=num($("D").value),up=num($("up").value),lo=num($("lo").value),ES=isFinite(up)?up:0,EI=isFinite(lo)?lo:0,mean=D+(ES+EI)/2;$("xs").placeholder=(D>0&&mean>3.2)?autoRamp(mean).toFixed(1):"";}
+function calc(){$("err").textContent="";setRampPlaceholder();
  try{const r=solve({D:$("D").value,zc:$("zc").value,up:$("up").value,lo:$("lo").value,R:$("R").value,d:$("d").value,ch:$("ch").value,xs:$("xs").value,a:$("a").value,f:$("f").value,u:$("u").value,w:$("w").value});
   $("out").hidden=false;$("po").textContent=r.n;$("xo").textContent=W(r.Xs);$("zo").textContent=W(r.Zs);
   $("res").hidden=false;$("res").innerHTML="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy program</button>";
@@ -121,7 +123,7 @@ function calc(){$("err").textContent="";
  catch(e){$("err").textContent=e;$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;draw(null)}}
 $("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");$("err").textContent="";$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;draw(null);try{localStorage.removeItem("oilgroove")}catch(e){}};
 KEYS.forEach(k=>$(k).oninput=calc);
-const DEF={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,xs:116.9,a:0.3,f:0.1,u:0.2,w:0};
+const DEF={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,xs:"",a:0.3,f:0.1,u:0.2,w:0};
 KEYS.forEach(k=>$(k).value=DEF[k]);
 try{const s=JSON.parse(localStorage.getItem("oilgroove")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
 calc();

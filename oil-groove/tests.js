@@ -1,5 +1,5 @@
 const fs=require("fs"),src=fs.readFileSync(__dirname+"/index.html","utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
-const m={exports:{}};new Function("module",src)(m);const {solve,W}=m.exports,A=require("assert");
+const m={exports:{}};new Function("module",src)(m);const {solve,W,autoRamp}=m.exports,A=require("assert");
 let n=0;const T=(name,f)=>{f();n++;console.log("ok  "+name)};
 
 const base={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,xs:116.9,a:0.3,f:0.1,u:0.2,w:0};
@@ -75,6 +75,19 @@ T("shallower full-radius groove with break still meets the arc, not the bore",()
  A.ok(q.Xa>q.mean);
  A.ok(q.prog.split("\n")[7].startsWith("N30 G03 X"));
  A.equal(q.n,9);
+});
+
+T("blank Ramp X is mean minus 3.2 floored to 0.1; 113 bore gives 109.8",()=>{
+ const a=solve({...base,xs:""});
+ A.equal(a.Xs,116.9);
+ A.equal(a.prog,DEF);
+ const b=solve({D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,a:0.3,f:0.1,u:0.2,w:0});
+ A.equal(b.prog,DEF);
+ A.equal(autoRamp(120.1155),116.9);
+ A.equal(autoRamp(113),109.8);
+ const q=solve({...base,D:113,up:0,lo:0,xs:""});
+ A.equal(q.Xs,109.8);
+ A.equal(q.mean,113);
 });
 
 T("bad inputs are rejected",()=>{
