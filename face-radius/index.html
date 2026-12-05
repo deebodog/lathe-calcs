@@ -12,6 +12,7 @@
 <p class="n">Angle is measured from the Z axis.</p>
 <button type="button" id="go">Calculate</button> <button type="button" id="clr">Clear</button>
 <div id="err"></div><div id="res"></div>
+<svg id="svg" viewBox="0 0 320 260" aria-label="Chamfer start radius"></svg>
 <script>
 const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;const n=Number(String(v).trim().replace(/[−–—]/g,"-"));return n}
@@ -35,14 +36,56 @@ if(typeof module!=="undefined")module.exports={solve,W};
 else{
 const $=id=>document.getElementById(id);
 function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
+function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
+ const id=r.side==="id",rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
+ const spanR=Math.max(rF,rC,rA,rD)-Math.min(rF,rC,rA,rD);
+ const padR=Math.max(r.R*1.15,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.L*0.2,0.18);
+ const rLow=id?Math.min(rD,rA)-padR:Math.min(rF,rC,rA)-padR;
+ const rHigh=id?Math.max(rF,rC)+padR:Math.max(rD,rA)+padR;
+ const zBack=zE-padZ,zmin=zBack,zmax=padZ*0.2;
+ const boxL=16,boxR=248,boxT=28,boxB=200;
+ const sc=Math.min((boxR-boxL)/Math.max(zmax-zmin,1e-9),(boxB-boxT)/Math.max(rHigh-rLow,1e-9));
+ const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=boxB-(boxB-boxT-rW)/2;
+ const px=z=>x0+(z-zmin)*sc,py=rad=>yB-(rad-rLow)*sc;
+ const a0=Math.atan2(rF-rCen,0-zCen),a1=Math.atan2(rA-rCen,zA-zCen);
+ let arc="";for(let i=1;i<=28;i++){const a=a0+(a1-a0)*i/28;arc+="L"+px(zCen+r.R*Math.cos(a)).toFixed(1)+" "+py(rCen+r.R*Math.sin(a)).toFixed(1)+" "}
+ const T=(x,y,txt,c,a)=>`<text x="${x}" y="${y}" font-size="10" fill="${c||"#000"}" text-anchor="${a||"middle"}">${txt}</text>`;
+ const Lbl=(x,y,tx,ty,l1,l2,a)=>{let o=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="#1565c0" stroke-width="1"/>`+T(tx,ty-1,l1,"#1565c0",a);if(l2)o+=T(tx,ty+10,l2,"#1565c0",a);return o};
+ let h=`<defs><marker id="cbar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>`;
+ const fx=px(0),fy=py(rF),ax=px(zA),ay=py(rA),ex=px(zE),ey=py(rD),cx=px(0),cy=py(rC),bx=px(zBack),fillY=id?py(rHigh):py(rLow);
+ h+=`<path d="M${fx.toFixed(1)} ${fillY.toFixed(1)} L${fx.toFixed(1)} ${fy.toFixed(1)}${arc}L${ex.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${fillY.toFixed(1)}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>`;
+ h+=`<line x1="${fx}" y1="${fy}" x2="${cx}" y2="${cy}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+ h+=`<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+ h+=`<circle cx="${px(zCen)}" cy="${py(rCen)}" r="${Math.max(r.R*sc,3)}" fill="none" stroke="#6a1b9a" stroke-dasharray="3 2"/>`;
+ h+=`<circle cx="${px(zCen)}" cy="${py(rCen)}" r="2.5" fill="#6a1b9a"/>`;
+ h+=`<line x1="${fx}" y1="14" x2="${fx}" y2="${boxB}" stroke="#c62828" stroke-dasharray="4"/>`+T(fx+4,14,"Z0","#c62828","start");
+ h+=`<circle cx="${cx}" cy="${cy}" r="3" fill="#c62828"/>`;
+ h+=`<circle cx="${fx}" cy="${fy}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${ax}" cy="${ay}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${ex}" cy="${ey}" r="3.5" fill="#2e7d32"/>`;
+ const free=id?1:-1;
+ h+=Lbl(fx,fy,fx+14,fy+free*22,"X"+W(r.Xf),"Z0.","start");
+ h+=Lbl(ax,ay,ax-8,ay+free*28,"X"+W(r.Xa),"Z"+W(r.Za),id?"start":"end");
+ h+=Lbl(ex,ey,ex+10,ey+free*26,"X"+W(r.D),"Z"+W(-r.L),"start");
+ const rcx=px(zCen),rcy=py(rCen);
+ h+=T(rcx-10,rcy+free*8,"R "+W(r.R),"#6a1b9a","end");
+ const aa=r.A*Math.PI/180,ar=20,sgn=id?1:-1;
+ let ang="";for(let i=0;i<=12;i++){const a=aa*i/12,x=ex+ar*Math.cos(a),y=ey-sgn*ar*Math.sin(a);ang+=(i===0?"M":"L")+x.toFixed(1)+" "+y.toFixed(1)+" "}
+ h+=`<path d="${ang}" fill="none" stroke="#333" stroke-width="1"/>`;
+ h+=T(Math.min(ex+48, (ex+ax)/2+8),ey+free*16,"A "+W(r.A)+"°","#333","start");
+ const ly=224,lx0=px(0),lx1=px(zE);
+ h+=`<line x1="${lx0}" y1="${ly}" x2="${lx1}" y2="${ly}" stroke="#333" marker-start="url(#cbar)" marker-end="url(#cbar)"/>`+T((lx0+lx1)/2,ly-6,"L "+W(r.L),"#333");
+ h+=`<line x1="262" y1="248" x2="312" y2="248" stroke="#333" marker-end="url(#cbar)"/>`+T(286,242,"+Z","#333")+`<line x1="262" y1="248" x2="262" y2="218" stroke="#333" marker-end="url(#cbar)"/>`+T(266,224,"+X","#333","start");
+ h+=T(16,248,"← chuck","#555","start");
+ s.innerHTML=h}
 function calc(){$("err").textContent="";
  try{const r=solve({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value});
-  $("res").innerHTML="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";$("copy").onclick=()=>copyText(r.prog,$("copy"))}
- catch(e){$("err").textContent=e;$("res").innerHTML=""}}
+  $("res").innerHTML="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";$("copy").onclick=()=>copyText(r.prog,$("copy"));draw(r)}
+ catch(e){$("err").textContent=e;$("res").innerHTML="";draw(null)}}
 $("go").onclick=calc;
-$("clr").onclick=()=>{["D","L","A","R"].forEach(k=>$(k).value="");$("side").value="id";$("err").textContent="";$("res").innerHTML=""};
-$("side").onchange=()=>{if($("res").innerHTML||$("err").textContent)calc()};
-["D","L","A","R"].forEach(k=>$(k).oninput=()=>{if($("res").innerHTML||$("err").textContent)calc()});
+$("clr").onclick=()=>{["D","L","A","R"].forEach(k=>$(k).value="");$("side").value="id";$("err").textContent="";$("res").innerHTML="";draw(null)};
+$("side").onchange=calc;
+["D","L","A","R"].forEach(k=>$(k).oninput=calc);
 $("D").value=130;$("L").value=2;$("A").value=17.5;$("R").value=0.5;calc();
 }
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
