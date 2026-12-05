@@ -125,7 +125,7 @@ $("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");$("err").textContent="";$("
 KEYS.forEach(k=>$(k).oninput=calc);
 const DEF={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,xs:"",a:0.3,f:0.1,u:0.2,w:0};
 KEYS.forEach(k=>$(k).value=DEF[k]);
-try{const s=JSON.parse(localStorage.getItem("oilgroove")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
+try{const s=JSON.parse(localStorage.getItem("oilgroove")||"null");if(s&&String(s.xs)==="116.9")delete s.xs;if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
 calc();
 }
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
