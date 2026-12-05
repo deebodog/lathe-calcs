@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Chamfer Start Radius Calculator</title>
 <link rel="stylesheet" href="app.css">
+<style>#diag[hidden],#res[hidden]{display:none!important}</style>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
 <header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Adam's Chamfer Start Radius</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
 <div class="g">
@@ -18,10 +19,12 @@
 <div><span>Z change</span><b id="zo">–</b></div>
 <div><span>X change (Ø)</span><b id="xo">–</b></div>
 </div>
-<div id="res"></div>
+<div id="res" hidden></div>
 <div class="fm" id="fm" hidden></div>
+<div id="diag" hidden>
 <svg id="svg" viewBox="0 0 320 260" aria-label="Chamfer start radius"></svg>
 <p class="n" id="diagcap">Diagram: Z across (Z0 at the front, chuck to the left), X up. Blue = part profile. Dashed = sharp corner. Green dots = G01 face, arc tangent and chamfer end. The purple circle is the start radius, tangent to the face and to the chamfer.</p>
+</div>
 <script>
 const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;const n=Number(String(v).trim().replace(/[−–—]/g,"-"));return n}
@@ -57,7 +60,7 @@ const $=id=>document.getElementById(id);
 function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy program",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
 function setMode(){$("rl").hidden=!$("shift").checked;$("llcap").textContent=$("shift").checked?"Drawing chamfer Z length (from Z0)":"Chamfer Z length (from Z0)"}
 function save(){try{localStorage.setItem("faceradius",JSON.stringify({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value}))}catch(e){}}
-function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidden=true;if(cap)cap.hidden=true;return}s.hidden=false;if(cap)cap.hidden=false;
+function draw(r){const s=$("svg"),box=$("diag");if(!r){s.innerHTML="";if(box)box.hidden=true;return}if(box)box.hidden=false;
  const id=r.side==="id";
  const rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
  const spanR=Math.max(rF,rC,rA,rD)-Math.min(rF,rC,rA,rD);
@@ -91,7 +94,7 @@ function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidde
  const free=id?1:-1,sgn=id?1:-1,rcx=px(zCen),rcy=py(rCen);
  const ly=228,lx0=px(0),lx1=px(zE);
  const boxes=[];
- const tw=str=>Math.max(8,String(str).length*6.2);
+ const tw=str=>Math.max(8,String(str).length*6.6);
  const tbox=(tx,ty,l1,l2,a)=>{const w=Math.max(tw(l1),l2?tw(l2):0)+1,hh=l2?22:12;let x=tx;if(a==="middle")x=tx-w/2;if(a==="end")x=tx-w;return{x,y:ty-9,w,h:hh}};
  const hits=(b,p)=>{p=p==null?4:p;for(const o of boxes){if(b.x<o.x+o.w+p&&b.x+b.w+p>o.x&&b.y<o.y+o.h+p&&b.y+b.h+p>o.y)return true}return false};
  const inView=b=>b.x>=2&&b.y>=2&&b.x+b.w<=318&&b.y+b.h<=218;
@@ -111,11 +114,11 @@ function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidde
  for(let i=0;i<=12;i++){const a=aa*i/12;keep(ex+ar*Math.cos(a),ey-sgn*ar*Math.sin(a),4)}
  function place(l1,l2,anch0,slots,opt){
   opt=opt||{};
-  const tryOne=(tx,ty,anch)=>{const b=tbox(tx,ty,l1,l2,anch);if(!inView(b)||hits(b))return null;if(opt.out&&inPart(b))return null;if(opt.ok&&!opt.ok(b,tx,ty,anch))return null;return{tx,ty,anch,b}};
+  const tryOne=(tx,ty,anch,ignoreHit)=>{const b=tbox(tx,ty,l1,l2,anch);if(!inView(b))return null;if(!ignoreHit&&hits(b))return null;if(opt.out&&inPart(b))return null;if(opt.ok&&!opt.ok(b,tx,ty,anch))return null;return{tx,ty,anch,b}};
   for(const sl of slots){const g=tryOne(sl.tx,sl.ty,sl.anch||anch0);if(g){add(g.b);return g}}
   const base=slots[0];
   const dirs=[];
-  for(const d of [6,12,18,24,32,40,48,56,64]){
+  for(const d of [6,12,18,24,32,40,48,56,64,72,80]){
    dirs.push([0,free*d],[-d,free*d],[d,free*d],[-d,0],[d,0],[0,-free*d],[-d,-free*d],[d,-free*d],[-d,free*(d/2)],[d,free*(d/2)]);
   }
   for(const [dx,dy] of dirs){
@@ -123,7 +126,16 @@ function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidde
     const g=tryOne(base.tx+dx,base.ty+dy,anch);if(g){add(g.b);return g}
    }
   }
-  const b=tbox(base.tx,base.ty,l1,l2,anch0);add(b);return{tx:base.tx,ty:base.ty,anch:anch0,b};
+  // Keep the label inside the viewBox even if it must overlap: flip, then clamp.
+  for(const anch of ["end","start","middle"]){
+   const g=tryOne(base.tx,base.ty,anch,true);if(g){add(g.b);return g}
+  }
+  let anch=base.anch||anch0,tx=base.tx,ty=base.ty,b=tbox(tx,ty,l1,l2,anch);
+  if(b.x+b.w>318){anch="end";tx=316;b=tbox(tx,ty,l1,l2,anch)}
+  if(b.x<2){anch="start";tx=4;b=tbox(tx,ty,l1,l2,anch)}
+  if(b.y<2){ty+=2-b.y;b=tbox(tx,ty,l1,l2,anch)}
+  if(b.y+b.h>218){ty-=(b.y+b.h-218);b=tbox(tx,ty,l1,l2,anch)}
+  add(b);return{tx,ty,anch,b};
  }
  function leader(x,y,lab){const b=lab.b,lx=Math.max(b.x,Math.min(x,b.x+b.w)),ly2=Math.max(b.y,Math.min(y,b.y+b.h));return `<line x1="${x}" y1="${y}" x2="${lx}" y2="${ly2}" stroke="#1565c0" stroke-width="1"/>`}
  const rLab="R "+W(r.R),rOff=Math.max(r.R*sc,8)+7;
@@ -142,8 +154,11 @@ function draw(r){const s=$("svg"),cap=$("diagcap");if(!r){s.innerHTML="";s.hidde
   {tx:fx+12,ty:fy+free*10,anch:"start"},
   {tx:fx+12,ty:fy+free*22,anch:"start"},
   {tx:fx+14,ty:fy,anch:"start"},
-  {tx:fx+12,ty:fy-free*12,anch:"start"}
- ],{out:true,ok:(b,tx)=>tx>=fx+8&&b.x>=fx+2});
+  {tx:fx-10,ty:fy+free*10,anch:"end"},
+  {tx:fx-10,ty:fy-free*12,anch:"end"},
+  {tx:fx-10,ty:fy+free*22,anch:"end"},
+  {tx:fx-8,ty:fy,anch:"end"}
+ ],{out:true});
  const Ep=place(endL1,endL2,"start",[
   {tx:ex+4,ty:ey+free*22,anch:"start"},
   {tx:ex-6,ty:ey+free*22,anch:"end"},
@@ -184,7 +199,7 @@ function calc(){$("err").textContent="";
    html+="<br>Tip-path: X"+W(r.XfP)+" Z0.<br>Tip-path: X"+W(r.XaP)+" Z"+W(r.ZaP)+" R"+W(r.Rp)+"<br>Tip-path: X"+W(r.XeP)+" Z"+W(r.ZeP)+"<br>G = r(1 − tan(A/2)) = "+W(r.G)+" (r "+W(r.tnr)+")<br>Tip-path end: Z"+W(-r.L)+" − "+W(r.G)+" = Z"+W(r.ZeP);
   }
   html+="</div>";
-  $("res").innerHTML=html;$("copy").onclick=()=>copyText(r.prog,$("copy"));
+  $("res").hidden=false;$("res").innerHTML=html;$("copy").onclick=()=>copyText(r.prog,$("copy"));
   let fm="t = R × tan((90 − A)/2) = "+W(r.R)+" × tan("+(90-r.A)+"° / 2) = "+W(r.t)+"<br>Z change = t × cos(A) = "+W(zchg)+"<br>X change (Ø) = 2 × t × sin(A) = "+W(xchg);
   if(r.shiftOn){
    fm+="<br>TNR shift G = r(1 − tan(A/2)) = "+W(r.G)+" (r "+W(r.tnr)+")<br>Tip-path end: Z"+W(-r.L)+" − "+W(r.G)+" = Z"+W(r.ZeP);
@@ -193,8 +208,8 @@ function calc(){$("err").textContent="";
   fm+="<br>"+lines[0]+"<br>"+lines[1]+"<br>"+lines[2];
   $("fm").hidden=false;$("fm").innerHTML=fm;
   draw(r);save()}
- catch(e){$("err").textContent=e;$("res").innerHTML="";$("out").hidden=true;$("fm").hidden=true;draw(null)}}
-$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("shift").checked=false;setMode();$("err").textContent="";$("res").innerHTML="";$("out").hidden=true;$("fm").hidden=true;draw(null);try{localStorage.removeItem("faceradius")}catch(e){}};
+ catch(e){$("err").textContent=e;$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;$("fm").hidden=true;draw(null)}}
+$("clr").onclick=()=>{["D","L","A","R","tnr"].forEach(k=>$(k).value="");$("side").value="id";$("shift").checked=false;setMode();$("err").textContent="";$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;$("fm").hidden=true;draw(null);try{localStorage.removeItem("faceradius")}catch(e){}};
 $("shift").onchange=()=>{setMode();calc()};
 $("side").onchange=calc;
 ["D","L","A","R","tnr"].forEach(k=>$(k).oninput=calc);
