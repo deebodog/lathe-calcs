@@ -10,6 +10,8 @@
 <label>Lower tol<input id="lo" type="number" inputmode="decimal" step="any"></label>
 <label>Groove radius<input id="R" type="number" inputmode="decimal" step="any"></label>
 <label>Groove depth<input id="d" type="number" inputmode="decimal" step="any"></label>
+<label>Break (45°)<input id="ch" type="number" inputmode="decimal" step="any"></label>
+<label>Ramp X<input id="xs" type="number" inputmode="decimal" step="any"></label>
 <label>Depth of cut per pass<input id="a" type="number" inputmode="decimal" step="any"></label>
 <label>Feed F<input id="f" type="number" inputmode="decimal" step="any"></label>
 <label>Finish allowance U (Ø)<input id="u" type="number" inputmode="decimal" step="any"></label>
@@ -25,7 +27,7 @@
 <div id="res" hidden></div>
 <div id="diag" hidden>
 <svg id="svg" viewBox="0 0 320 230" aria-label="Oil groove in a finished bore"></svg>
-<p class="n">Z across (chuck to the left), X up. Blue = material, groove cut into the finished bore. Green = profile points, red = G73 start point.</p>
+<p class="n">Z across (chuck to the left), X up. Blue = material. Green = 45° in, radius, 45° out. Red = start.</p>
 </div>
 <script>
 const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
@@ -40,6 +42,11 @@ function solve(i){
  if(!(d>0))throw"Groove depth must be more than 0";
  if(d>R+1e-12)throw"Groove depth must not be more than the radius";
  let zc=num(i.zc);if(!isFinite(zc))throw"Enter the groove centre Z";zc=-Math.abs(zc);
+ let ch=i.ch;if(ch==null||ch===""||(typeof ch==="number"&&isNaN(ch)))ch=0.5;else ch=num(ch);
+ if(!isFinite(ch)||ch<0)throw"Break must be 0 or more";
+ const Xs=num(i.xs);
+ if(!(Xs>1))throw"Ramp X must be more than 1";
+ if(!(Xs<mean-1e-12))throw"Ramp X must be inside the bore";
  const a=num(i.a);
  if(!(a>0))throw"Depth of cut per pass must be more than 0";
  const F=num(i.f);
@@ -49,57 +56,74 @@ function solve(i){
  u=Math.abs(u);
  const ur=u/2;
  if(ur>=d-1e-12)throw"Finish allowance U must be less than twice the groove depth";
- const half=Math.sqrt(Math.max(0,R*R-(R-d)*(R-d))),zf=zc+half,ze=zc-half,bot=mean+2*d;
+ const half=Math.sqrt(Math.max(0,R*R-(R-d)*(R-d))),zf=zc+half,ze=zc-half,bot=mean+2*d,rc=mean/2-(R-d);
+ const k=mean/2+ch+zf,b=k-rc,root=2*R*R-(b-zc)*(b-zc);
+ if(root<-1e-12)throw"Break is too large for this groove";
+ const Za=((b+zc)+Math.sqrt(Math.max(0,root)))/2,Xa=2*(k-Za);
+ const k2=mean/2+ch-ze,e=k2-rc,root2=(e-zc)*(e-zc)-2*(e*e+zc*zc-R*R);
+ if(root2<-1e-12)throw"Break is too large for this groove";
+ const Zb=(-(e-zc)-Math.sqrt(Math.max(0,root2)))/2,Xb=2*(k2+Zb);
+ if(!(Za<zf+1e-9&&Za>zc-1e-9&&Zb>ze-1e-9&&Zb<zc+1e-9&&Za-Zb>1e-9))throw"Break is too large for this groove";
+ const Zs=k-Xs/2,Ze=Xs/2-mean/2-ch+ze,zApp=Zs+2,xOff=Xs-1;
  const m=Math.floor((d-ur)/a+1e-9),n=m+2,relief=a*(n-1),s1=ur+relief;
- if(!(mean-2*s1>0))throw"Start point would pass the bore centre; increase the depth of cut per pass";
- const sx=mean-2*s1,sz=zf+w,arc="G03";
- const prog="G00 X"+W(sx)+"\nG00 Z"+W(sz)+"\nG73 U"+W(-relief)+" W0. R"+n+"\nG73 P10 Q30 U"+W(-u)+" W"+W(w)+" F"+W(F)+
-  "\nN10 G01 X"+W(mean)+" Z"+W(zf)+"\nN20 "+arc+" X"+W(bot)+" Z"+W(zc)+" R"+W(R)+"\nN30 "+arc+" X"+W(mean)+" Z"+W(ze)+" R"+W(R)+"\nG70 P10 Q30";
- return{D,mean,R,d,zc,a,F,u,w,ur,half,zf,ze,bot,n,relief,s1,sx,sz,arc,prog};
+ if(!(Xs-2*s1>0))throw"Start point would pass the bore centre; increase the depth of cut per pass";
+ if(!(bot-2*s1<mean-1e-12))throw"First pass would cut the finished bore; reduce the depth of cut per pass";
+ const arc="G03";
+ const prog="G00 X"+W(Xs)+"\nG00 Z"+W(zApp)+"\nG41 G01 Z"+W(Zs)+" F"+W(F)+
+  "\nG73 U"+W(-relief)+" W0. R"+n+"\nG73 P10 Q40 U"+W(-u)+" W"+W(w)+" F"+W(F)+
+  "\nN10 G01 X"+W(Xs)+" Z"+W(Zs)+
+  "\nN20 G01 X"+W(Xa)+" Z"+W(Za)+
+  "\nN30 "+arc+" X"+W(Xb)+" Z"+W(Zb)+" R"+W(R)+
+  "\nN40 G01 X"+W(Xs)+" Z"+W(Ze)+
+  "\nG70 P10 Q40\nG40 G01 X"+W(xOff)+"\nG00 Z50.";
+ return{D,mean,R,d,ch,Xs,zc,a,F,u,w,ur,half,zf,ze,bot,rc,Xa,Za,Xb,Zb,Zs,Ze,zApp,xOff,n,relief,s1,arc,prog};
 }
 if(typeof module!=="undefined")module.exports={solve,W};
 else{
 const $=id=>document.getElementById(id);
-const KEYS=["D","zc","up","lo","R","d","a","f","u","w"];
+const KEYS=["D","zc","up","lo","R","d","ch","xs","a","f","u","w"];
 function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy program",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
 function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("oilgroove",JSON.stringify(o))}catch(e){}}
 function draw(r){const s=$("svg"),box=$("diag");if(!r){s.innerHTML="";box.hidden=true;return}box.hidden=false;
- const rb=r.mean/2,rBot=rb+r.d,rS=rb-r.s1,rc=rBot-r.R;
- const zL=r.ze-Math.max(r.half*1.8,1.6),zR=r.zf+Math.max(r.half*1.8,1.6);
+ const rb=r.mean/2,rBot=rb+r.d,rS=r.Xs/2,rc=r.rc;
+ const zL=r.Ze-Math.max((r.zf-r.ze)*0.45,1.2),zR=r.zApp+Math.max((r.zf-r.ze)*0.25,0.8);
  const bL=12,bR=308,bT=10,bB=170;
- const rLo0=rS-Math.max(r.s1*0.2,0.3);let rHi=rBot+0.8,sc=1;
- for(let k=0;k<4;k++){sc=Math.min((bR-bL)/(zR-zL),(bB-bT)/(rHi-rLo0));rHi=rBot+34/sc}
+ const rLo0=rS-Math.max((rb-rS)*0.25,0.3);let rHi=rBot+0.8,sc=1;
+ for(let k=0;k<4;k++){sc=Math.min((bR-bL)/(zR-zL),(bB-bT)/(rHi-rLo0));rHi=rBot+32/sc}
  const rLo=rLo0;sc=Math.min((bR-bL)/(zR-zL),(bB-bT)/(rHi-rLo));
  const x0=bL+((bR-bL)-(zR-zL)*sc)/2,y0=bB-((bB-bT)-(rHi-rLo)*sc)/2;
  const px=z=>x0+(z-zL)*sc,py=q=>y0-(q-rLo)*sc;
- const a0=Math.atan2(rb-rc,r.zf-r.zc),a1=Math.atan2(rb-rc,r.ze-r.zc);
- let arc="";for(let i=0;i<=40;i++){const t=a0+(a1-a0)*i/40;arc+="L"+px(r.zc+r.R*Math.cos(t)).toFixed(1)+" "+py(rc+r.R*Math.sin(t)).toFixed(1)+" "}
+ const a0=Math.atan2(r.Xa/2-rc,r.Za-r.zc),a1=Math.atan2(r.Xb/2-rc,r.Zb-r.zc);
+ const pts=[];for(let i=0;i<=40;i++){const t=a0+(a1-a0)*i/40;pts.push([px(r.zc+r.R*Math.cos(t)),py(rc+r.R*Math.sin(t))])}
  const T=(x,y,txt,c,an)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="10" fill="${c||"#000"}" text-anchor="${an||"middle"}">${txt}</text>`;
  const two=(x,y,l1,l2,c,an)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="10" fill="${c}" text-anchor="${an}"><tspan x="${x.toFixed(1)}" dy="0">${l1}</tspan><tspan x="${x.toFixed(1)}" dy="11">${l2}</tspan></text>`;
- const xf=px(r.zf),xe=px(r.ze),xc=px(r.zc),yb=py(rb),yBot=py(rBot),yS=py(rS),xs=px(r.sz);
- let h=`<path d="M${px(zL).toFixed(1)} ${bT} L${px(zL).toFixed(1)} ${yb.toFixed(1)} L${xf.toFixed(1)} ${yb.toFixed(1)} ${arc}L${px(zR).toFixed(1)} ${yb.toFixed(1)} L${px(zR).toFixed(1)} ${bT}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2" stroke-linejoin="round"/>`;
- h+=`<line x1="${xs.toFixed(1)}" y1="${yS.toFixed(1)}" x2="${xf.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#c62828" stroke-dasharray="3 3"/>`;
- for(const p of [[xf,yb],[xc,yBot],[xe,yb]])h+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#2e7d32"/>`;
+ const xf=px(r.Za),xe=px(r.Zb),xs=px(r.Zs),xeR=px(r.Ze);
+ const yb=py(rb),yBot=py(rBot),yA=py(r.Xa/2),yB=py(r.Xb/2),yS=py(rS);
+ const zChF=r.zf+r.ch,zChB=r.ze-r.ch;
+ const arc=pts.map(p=>"L"+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+ let h=`<path d="M${px(zR).toFixed(1)} ${bT} L${px(zR).toFixed(1)} ${yb.toFixed(1)} L${px(zChF).toFixed(1)} ${yb.toFixed(1)} L${xf.toFixed(1)} ${yA.toFixed(1)} ${arc} L${px(zChB).toFixed(1)} ${yb.toFixed(1)} L${px(zL).toFixed(1)} ${yb.toFixed(1)} L${px(zL).toFixed(1)} ${bT}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2" stroke-linejoin="round"/>`;
+ h+=`<path d="M${xs.toFixed(1)} ${yS.toFixed(1)} L${xf.toFixed(1)} ${yA.toFixed(1)} ${arc} L${xeR.toFixed(1)} ${yS.toFixed(1)}" fill="none" stroke="#2e7d32" stroke-width="1.5"/>`;
+ for(const p of [[xs,yS],[xf,yA],[px(r.zc),yBot],[xe,yB],[xeR,yS]])h+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#2e7d32"/>`;
  h+=`<circle cx="${xs.toFixed(1)}" cy="${yS.toFixed(1)}" r="3.5" fill="#c62828"/>`;
- h+=two(xf+7,yb-20,"X"+W(r.mean),"Z"+W(r.zf),"#1565c0","start");
- h+=two(xe-7,yb-20,"X"+W(r.mean),"Z"+W(r.ze),"#1565c0","end");
- h+=two(xc,yBot-22,"X"+W(r.bot),"Z"+W(r.zc),"#1565c0","middle");
- h+=two(xs+7,yS+(yS+26>bB+30?-14:14),"Start X"+W(r.sx),"Z"+W(r.sz),"#c62828","start");
+ h+=two(xs+6,yS+16,"X"+W(r.Xs),"Z"+W(r.Zs),"#c62828","start");
+ h+=two(xeR-6,yS+16,"X"+W(r.Xs),"Z"+W(r.Ze),"#1565c0","end");
+ h+=two(xf+8,yA-22,"X"+W(r.Xa),"Z"+W(r.Za),"#1565c0","start");
+ h+=two(xe-8,yB-22,"X"+W(r.Xb),"Z"+W(r.Zb),"#1565c0","end");
  h+=T(px(zL)+4,yb+13,"Ø"+W(r.mean),"#1565c0","start");
  h+=T(px(zL)+4,bB+22,"← chuck","#555","start");
  s.innerHTML=h}
 function calc(){$("err").textContent="";
- try{const r=solve({D:$("D").value,zc:$("zc").value,up:$("up").value,lo:$("lo").value,R:$("R").value,d:$("d").value,a:$("a").value,f:$("f").value,u:$("u").value,w:$("w").value});
-  $("out").hidden=false;$("po").textContent=r.n;$("xo").textContent=W(r.sx);$("zo").textContent=W(r.sz);
+ try{const r=solve({D:$("D").value,zc:$("zc").value,up:$("up").value,lo:$("lo").value,R:$("R").value,d:$("d").value,ch:$("ch").value,xs:$("xs").value,a:$("a").value,f:$("f").value,u:$("u").value,w:$("w").value});
+  $("out").hidden=false;$("po").textContent=r.n;$("xo").textContent=W(r.Xs);$("zo").textContent=W(r.Zs);
   $("res").hidden=false;$("res").innerHTML="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy program</button>";
   $("copy").onclick=()=>copyText(r.prog,$("copy"));
   draw(r);save()}
  catch(e){$("err").textContent=e;$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;draw(null)}}
 $("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");$("err").textContent="";$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;draw(null);try{localStorage.removeItem("oilgroove")}catch(e){}};
 KEYS.forEach(k=>$(k).oninput=calc);
-const DEF={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,a:0.3,f:0.1,u:0.2,w:0};
+const DEF={D:120,zc:-30,up:0.159,lo:0.072,R:1.5,d:1.5,ch:0.5,xs:116.9,a:0.3,f:0.1,u:0.2,w:0};
 KEYS.forEach(k=>$(k).value=DEF[k]);
-try{const s=JSON.parse(localStorage.getItem("oilgroove")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null)$(k).value=s[k]})}catch(e){}
+try{const s=JSON.parse(localStorage.getItem("oilgroove")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
 calc();
 }
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
