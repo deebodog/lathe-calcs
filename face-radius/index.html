@@ -50,52 +50,121 @@ function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.t
 function setMode(){$("rl").hidden=!$("shift").checked}
 function save(){try{localStorage.setItem("faceradius",JSON.stringify({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value}))}catch(e){}}
 function draw(r){const s=$("svg");if(!r){s.innerHTML="";return}
- const id=r.side==="id",shift=!!r.shiftOn&&r.tnr>0;
+ const id=r.side==="id";
  const rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L,zCen=-r.R,rCen=rF;
- const rFP=r.XfP/2,rAP=r.XaP/2,rEP=r.XeP/2,zAP=r.ZaP,zEP=r.ZeP;
- const xs=shift?[rF,rC,rA,rD,rFP,rAP,rEP]:[rF,rC,rA,rD];
- const spanR=Math.max.apply(null,xs)-Math.min.apply(null,xs);
- const padR=Math.max(r.R*1.15,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.L*0.2,shift?Math.abs(zEP-zE):0,0.18);
- const rLow=id?Math.min(rD,rA,shift?rEP:rD)-padR:Math.min(rF,rC,rA,shift?rFP:rF)-padR;
- const rHigh=id?Math.max(rF,rC,shift?rFP:rF)+padR:Math.max(rD,rA,shift?rEP:rD)+padR;
- const zBack=Math.min(zE,shift?zEP:zE)-padZ,zmin=zBack,zmax=padZ*0.2;
- const boxL=16,boxR=248,boxT=28,boxB=200;
- const sc=Math.min((boxR-boxL)/Math.max(zmax-zmin,1e-9),(boxB-boxT)/Math.max(rHigh-rLow,1e-9));
- const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=boxB-(boxB-boxT-rW)/2;
+ const spanR=Math.max(rF,rC,rA,rD)-Math.min(rF,rC,rA,rD);
+ const padR=Math.max(r.R*1.15,spanR*0.22,0.18),padZ=Math.max(r.R*1.15,r.L*0.2,0.18);
+ const rLow=(id?Math.min(rD,rA):Math.min(rF,rC,rA))-padR;
+ const rHigh=(id?Math.max(rF,rC):Math.max(rD,rA))+padR;
+ const zBack=zE-padZ,zmin=zBack,zmax=Math.max(padZ*0.9,0.25);
+ const boxL=14,boxR=248,boxT=26,boxB=198,band=46;
+ const plotT=id?boxT:boxT+band,plotB=id?boxB-band:boxB;
+ const sc=Math.min((boxR-boxL)/Math.max(zmax-zmin,1e-9),(plotB-plotT)/Math.max(rHigh-rLow,1e-9));
+ const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=plotB-(plotB-plotT-rW)/2;
  const px=z=>x0+(z-zmin)*sc,py=rad=>yB-(rad-rLow)*sc;
  const a0=Math.atan2(rF-rCen,0-zCen),a1=Math.atan2(rA-rCen,zA-zCen);
- let arc="";for(let i=1;i<=28;i++){const a=a0+(a1-a0)*i/28;arc+="L"+px(zCen+r.R*Math.cos(a)).toFixed(1)+" "+py(rCen+r.R*Math.sin(a)).toFixed(1)+" "}
- const T=(x,y,txt,c,a)=>`<text x="${x}" y="${y}" font-size="10" fill="${c||"#000"}" text-anchor="${a||"middle"}">${txt}</text>`;
- const Lbl=(x,y,tx,ty,l1,l2,a)=>{let o=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="#1565c0" stroke-width="1"/>`+T(tx,ty-1,l1,"#1565c0",a);if(l2)o+=T(tx,ty+10,l2,"#1565c0",a);return o};
+ const arcPts=[];for(let i=1;i<=28;i++){const a=a0+(a1-a0)*i/28;arcPts.push([px(zCen+r.R*Math.cos(a)),py(rCen+r.R*Math.sin(a))])}
+ let arc="";for(const p of arcPts)arc+="L"+p[0].toFixed(1)+" "+p[1].toFixed(1)+" ";
+ const T=(x,y,txt,c,a,k)=>`<text x="${x}" y="${y}" font-size="10" fill="${c||"#000"}" text-anchor="${a||"middle"}"${k?` data-k="${k}"`:""}>${txt}</text>`;
+ const pair=(tx,ty,l1,l2,c,a,k)=>`<text x="${tx}" y="${ty}" font-size="10" fill="${c}" text-anchor="${a}" data-k="${k}"><tspan x="${tx}" dy="0">${l1}</tspan><tspan x="${tx}" dy="11">${l2}</tspan></text>`;
  let h=`<defs><marker id="cbar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>`;
  const fx=px(0),fy=py(rF),ax=px(zA),ay=py(rA),ex=px(zE),ey=py(rD),cx=px(0),cy=py(rC),bx=px(zBack),fillY=id?py(rHigh):py(rLow);
- h+=`<path d="M${fx.toFixed(1)} ${fillY.toFixed(1)} L${fx.toFixed(1)} ${fy.toFixed(1)}${arc}L${ex.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${fillY.toFixed(1)}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>`;
+ h+=`<path data-k="part" d="M${fx.toFixed(1)} ${fillY.toFixed(1)} L${fx.toFixed(1)} ${fy.toFixed(1)}${arc}L${ex.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${fillY.toFixed(1)}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>`;
  h+=`<line x1="${fx}" y1="${fy}" x2="${cx}" y2="${cy}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
  h+=`<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="#c62828" stroke-dasharray="4 3" stroke-width="1.5"/>`;
  h+=`<circle cx="${px(zCen)}" cy="${py(rCen)}" r="${Math.max(r.R*sc,3)}" fill="none" stroke="#6a1b9a" stroke-dasharray="3 2"/>`;
  h+=`<circle cx="${px(zCen)}" cy="${py(rCen)}" r="2.5" fill="#6a1b9a"/>`;
- h+=`<line x1="${fx}" y1="14" x2="${fx}" y2="${boxB}" stroke="#c62828" stroke-dasharray="4"/>`+T(fx+4,14,"Z0","#c62828","start");
+ h+=`<line x1="${fx}" y1="14" x2="${fx}" y2="${boxB}" stroke="#c62828" stroke-dasharray="4"/>`+T(fx+4,14,"Z0","#c62828","start","Z0");
  h+=`<circle cx="${cx}" cy="${cy}" r="3" fill="#c62828"/>`;
- const mx=shift?px(0):fx,my=shift?py(rFP):fy,qx=shift?px(zAP):ax,qy=shift?py(rAP):ay,nx=shift?px(zEP):ex,ny=shift?py(rEP):ey;
- h+=`<circle cx="${mx}" cy="${my}" r="3.5" fill="#2e7d32"/>`;
- h+=`<circle cx="${qx}" cy="${qy}" r="3.5" fill="#2e7d32"/>`;
- h+=`<circle cx="${nx}" cy="${ny}" r="3.5" fill="#2e7d32"/>`;
- const free=id?1:-1;
- const x1=shift?r.XfP:r.Xf,z1s="Z0.",x2=shift?r.XaP:r.Xa,z2=shift?r.ZaP:r.Za,x3=shift?r.XeP:r.D,z3=shift?r.ZeP:-r.L;
- h+=Lbl(mx,my,mx+14,my+free*22,"X"+W(x1),z1s,"start");
- h+=Lbl(qx,qy,qx+(shift?4:-8),qy+free*(shift?36:28),"X"+W(x2),"Z"+W(z2),id?"start":"end");
- h+=Lbl(nx,ny,nx+10,ny+free*26,"X"+W(x3),"Z"+W(z3),"start");
- const rcx=px(zCen),rcy=py(rCen);
- h+=T(rcx-10,rcy+free*8,"R "+W(r.R),"#6a1b9a","end");
- const aa=r.A*Math.PI/180,ar=20,sgn=id?1:-1;
- let ang="";for(let i=0;i<=12;i++){const a=aa*i/12,x=ex+ar*Math.cos(a),y=ey-sgn*ar*Math.sin(a);ang+=(i===0?"M":"L")+x.toFixed(1)+" "+y.toFixed(1)+" "}
- h+=`<path d="${ang}" fill="none" stroke="#333" stroke-width="1"/>`;
- h+=T(Math.min(ex+48, (ex+ax)/2+8),ey+free*16,"A "+W(r.A)+"°","#333","start");
+ h+=`<circle cx="${fx}" cy="${fy}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${ax}" cy="${ay}" r="3.5" fill="#2e7d32"/>`;
+ h+=`<circle cx="${ex}" cy="${ey}" r="3.5" fill="#2e7d32"/>`;
+ const free=id?1:-1,sgn=id?1:-1,rcx=px(zCen),rcy=py(rCen);
  const ly=224,lx0=px(0),lx1=px(zE);
- h+=`<line x1="${lx0}" y1="${ly}" x2="${lx1}" y2="${ly}" stroke="#333" marker-start="url(#cbar)" marker-end="url(#cbar)"/>`+T((lx0+lx1)/2,ly-6,"L "+W(r.L),"#333");
- h+=`<line x1="262" y1="248" x2="312" y2="248" stroke="#333" marker-end="url(#cbar)"/>`+T(286,242,"+Z","#333")+`<line x1="262" y1="248" x2="262" y2="218" stroke="#333" marker-end="url(#cbar)"/>`+T(266,224,"+X","#333","start");
- h+=T(16,248,"← chuck","#555","start");
+ const boxes=[];
+ const tw=str=>Math.max(8,String(str).length*6.2);
+ const tbox=(tx,ty,l1,l2,a)=>{const w=Math.max(tw(l1),l2?tw(l2):0)+1,hh=l2?22:12;let x=tx;if(a==="middle")x=tx-w/2;if(a==="end")x=tx-w;return{x,y:ty-9,w,h:hh}};
+ const hits=(b,p)=>{p=p==null?4:p;for(const o of boxes){if(b.x<o.x+o.w+p&&b.x+b.w+p>o.x&&b.y<o.y+o.h+p&&b.y+b.h+p>o.y)return true}return false};
+ const inView=b=>b.x>=2&&b.y>=2&&b.x+b.w<=318&&b.y+b.h<=214;
+ const add=b=>boxes.push(b);
+ const poly=[[fx,fillY],[fx,fy],...arcPts,[ex,ey],[bx,ey],[bx,fillY]];
+ const inPoly=(x,y)=>{let n=0;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/((yj-yi)||1e-9)+xi))n++}return n%2===1};
+ const inPart=b=>{const pts=[[b.x+1,b.y+1],[b.x+b.w-1,b.y+1],[b.x+1,b.y+b.h-1],[b.x+b.w-1,b.y+b.h-1],[b.x+b.w/2,b.y+b.h/2]];return pts.some(p=>inPoly(p[0],p[1]))};
+ const keep=(x,y,rad)=>add({x:x-rad,y:y-rad,w:rad*2,h:rad*2});
+ add(tbox(fx+4,14,"Z0",null,"start"));
+ add({x:Math.min(lx0,lx1)-10,y:ly-18,w:Math.abs(lx1-lx0)+20,h:28});
+ add({x:248,y:210,w:72,h:50});
+ add({x:0,y:232,w:90,h:28});
+ keep(fx,fy,9);keep(ax,ay,9);keep(ex,ey,9);keep(cx,cy,7);keep(rcx,rcy,6);
+ for(const p of [[fx,fy],...arcPts,[ex,ey]])keep(p[0],p[1],7);
+ for(let i=0;i<=8;i++){const t=i/8;keep(ax+(ex-ax)*t,ay+(ey-ay)*t,7);keep(ex+(bx-ex)*t,ey,7)}
+ const aa=r.A*Math.PI/180,ar=20;
+ for(let i=0;i<=12;i++){const a=aa*i/12;keep(ex+ar*Math.cos(a),ey-sgn*ar*Math.sin(a),4)}
+ function place(l1,l2,anch0,slots,opt){
+  opt=opt||{};
+  const tryOne=(tx,ty,anch)=>{const b=tbox(tx,ty,l1,l2,anch);if(!inView(b)||hits(b))return null;if(opt.out&&inPart(b))return null;if(opt.ok&&!opt.ok(b,tx,ty,anch))return null;return{tx,ty,anch,b}};
+  for(const sl of slots){const g=tryOne(sl.tx,sl.ty,sl.anch||anch0);if(g){add(g.b);return g}}
+  const base=slots[0];
+  const dirs=[];
+  for(const d of [6,12,18,24,32,40,48,56,64]){
+   dirs.push([0,free*d],[-d,free*d],[d,free*d],[-d,0],[d,0],[0,-free*d],[-d,-free*d],[d,-free*d],[-d,free*(d/2)],[d,free*(d/2)]);
+  }
+  for(const [dx,dy] of dirs){
+   for(const anch of [base.anch||anch0,"start","end","middle"]){
+    const g=tryOne(base.tx+dx,base.ty+dy,anch);if(g){add(g.b);return g}
+   }
+  }
+  const b=tbox(base.tx,base.ty,l1,l2,anch0);add(b);return{tx:base.tx,ty:base.ty,anch:anch0,b};
+ }
+ function leader(x,y,lab){const b=lab.b,lx=Math.max(b.x,Math.min(x,b.x+b.w)),ly2=Math.max(b.y,Math.min(y,b.y+b.h));return `<line x1="${x}" y1="${y}" x2="${lx}" y2="${ly2}" stroke="#1565c0" stroke-width="1"/>`}
+ const rLab="R "+W(r.R),rOff=Math.max(r.R*sc,8)+7;
+ const Rp=place(rLab,null,"end",[
+  {tx:rcx-rOff,ty:rcy+4,anch:"end"},
+  {tx:rcx,ty:rcy-free*(rOff+2),anch:"middle"},
+  {tx:rcx+rOff,ty:rcy+4,anch:"start"},
+  {tx:rcx-rOff,ty:rcy-free*12,anch:"end"}
+ ]);
+ h+=T(Rp.tx,Rp.ty,rLab,"#6a1b9a",Rp.anch,"R");
+ const aLab="A "+W(r.A)+"°",aRad=ar+16;
+ let ang="";for(let i=0;i<=12;i++){const a=aa*i/12,x=ex+ar*Math.cos(a),y=ey-sgn*ar*Math.sin(a);ang+=(i===0?"M":"L")+x.toFixed(1)+" "+y.toFixed(1)+" "}
+ h+=`<path data-k="a-arc" d="${ang}" fill="none" stroke="#333" stroke-width="1"/>`;
+ const faceL1="X"+W(r.Xf),faceL2="Z0.",midL1="X"+W(r.Xa),midL2="Z"+W(r.Za),endL1="X"+W(r.D),endL2="Z"+W(-r.L);
+ const Fp=place(faceL1,faceL2,"start",[
+  {tx:fx+12,ty:fy+free*10,anch:"start"},
+  {tx:fx+12,ty:fy+free*22,anch:"start"},
+  {tx:fx+14,ty:fy,anch:"start"},
+  {tx:fx+12,ty:fy-free*12,anch:"start"}
+ ],{out:true,ok:(b,tx)=>tx>=fx+8&&b.x>=fx+2});
+ const Ep=place(endL1,endL2,"start",[
+  {tx:ex+4,ty:ey+free*22,anch:"start"},
+  {tx:ex-6,ty:ey+free*22,anch:"end"},
+  {tx:ex,ty:ey+free*34,anch:"middle"},
+  {tx:ex-18,ty:ey+free*18,anch:"end"}
+ ],{out:true});
+ const Mp=place(midL1,midL2,"middle",[
+  {tx:ax,ty:ay+free*32,anch:"middle"},
+  {tx:ax+12,ty:ay+free*32,anch:"start"},
+  {tx:ax-12,ty:ay+free*32,anch:"end"},
+  {tx:(ax+fx)/2,ty:ay+free*38,anch:"middle"},
+  {tx:ax,ty:ay+free*46,anch:"middle"}
+ ],{out:true});
+ const Ap=place(aLab,null,"middle",[
+  {tx:ex+aRad*Math.cos(aa/2),ty:ey-sgn*aRad*Math.sin(aa/2),anch:"middle"},
+  {tx:ex-20,ty:ey+free*14,anch:"end"},
+  {tx:ex-32,ty:ey+free*14,anch:"end"},
+  {tx:(ex+ax)/2,ty:ey+free*28,anch:"middle"},
+  {tx:ex+8,ty:ey+free*36,anch:"start"},
+  {tx:ex-8,ty:ey-free*16,anch:"end"}
+ ],{out:true});
+ h+=leader(fx,fy,Fp)+pair(Fp.tx,Fp.ty,faceL1,faceL2,"#1565c0",Fp.anch,"face");
+ h+=leader(ax,ay,Mp)+pair(Mp.tx,Mp.ty,midL1,midL2,"#1565c0",Mp.anch,"mid");
+ h+=leader(ex,ey,Ep)+pair(Ep.tx,Ep.ty,endL1,endL2,"#1565c0",Ep.anch,"end");
+ h+=T(Ap.tx,Ap.ty,aLab,"#333",Ap.anch,"A");
+ h+=`<line x1="${lx0}" y1="${ly}" x2="${lx1}" y2="${ly}" stroke="#333" marker-start="url(#cbar)" marker-end="url(#cbar)"/>`+T((lx0+lx1)/2,ly-6,"L "+W(r.L),"#333","middle","L");
+ h+=`<line x1="262" y1="248" x2="312" y2="248" stroke="#333" marker-end="url(#cbar)"/>`+T(286,242,"+Z","#333","middle","axis")+`<line x1="262" y1="248" x2="262" y2="218" stroke="#333" marker-end="url(#cbar)"/>`+T(266,224,"+X","#333","start","axis");
+ h+=T(16,248,"← chuck","#555","start","chuck");
  s.innerHTML=h}
+
 function calc(){$("err").textContent="";
  try{const r=solve({side:$("side").value,D:$("D").value,L:$("L").value,A:$("A").value,R:$("R").value,shift:$("shift").checked,tnr:$("tnr").value});
   let html="<pre id=\"prog\">"+r.prog+"</pre><button type=\"button\" id=\"copy\">Copy</button>";
