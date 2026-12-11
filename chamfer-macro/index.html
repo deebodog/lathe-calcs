@@ -1,0 +1,226 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Chamfer Macro</title>
+<link rel="stylesheet" href="app.css">
+<style>#diag[hidden],#res[hidden]{display:none!important}</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Adam's Chamfer Macro</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+<div class="g">
+<label>ID / OD <select id="side"><option value="id" selected>ID</option><option value="od">OD</option></select></label>
+<label>Program # (macro)<input id="prog" type="number" inputmode="numeric" step="1"></label>
+<label>Finished diameter D<input id="D" type="number" inputmode="decimal" step="any"></label>
+<label>Chamfer Z length L (from Z0)<input id="L" type="number" inputmode="decimal" step="any"></label>
+<label>Chamfer angle A° from Z<input id="A" type="number" inputmode="decimal" step="any"></label>
+<label>Feed F<input id="F" type="number" inputmode="decimal" step="any"></label>
+<label class="f" style="flex-direction:row;align-items:center;gap:8px;display:flex"><input id="bl" type="checkbox">Face-to-chamfer radius</label>
+<label id="rl" hidden>Blend radius R<input id="R" type="number" inputmode="decimal" step="any"></label>
+<label class="f" style="flex-direction:row;align-items:center;gap:8px;display:flex"><input id="tn" type="checkbox">Manual TNR (tip path, no comp)</label>
+<label id="tl" hidden>Nose radius r<input id="tnr" type="number" inputmode="decimal" step="any"></label>
+<label>Clearance (Z and X)<input id="Q" type="number" inputmode="decimal" step="any"></label>
+</div>
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+<div id="diag" hidden>
+<svg id="svg" viewBox="0 0 320 200" aria-label="Chamfer"></svg>
+<p class="n" id="diagcap"></p>
+</div>
+<div id="res" hidden>
+<b>Caller</b> <span class="n" id="cn"></span>
+<pre id="cp"></pre><button type="button" class="copy" data-src="cp">Copy caller</button>
+<div style="margin-top:12px"><b>Macro</b> <span class="n" id="mn"></span></div>
+<pre id="mp"></pre><button type="button" class="copy" data-src="mp">Copy macro</button>
+<div style="margin-top:12px"><b>Path it runs (X = diameter)</b></div>
+<pre id="pp"></pre>
+</div>
+<div class="fm" id="fm" hidden>
+H1. ID · H2. OD<br>D#7 finished dia · Z#26 chamfer length · A#1 angle from Z<br>R#18 blend radius (0. = sharp) · T#20 nose radius (0. = drawing profile, over 0. = tip path)<br>F#9 feed · Q#17 clearance<br>Macro top: #101 = TNR, #102 = clearance. Leave T or Q off the caller to use them.
+</div>
+<script>
+const W=v=>{const s=(Math.round(Math.abs(v)*1000+1e-9)/1000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
+const W4=v=>{const s=(Math.round(Math.abs(v)*10000+1e-9)/10000*(v<0?-1:1)).toString();return s.includes(".")?s:s+"."};
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/[−–—]/g,"-"))}
+function macroText(prog,r0,clr){
+return ["%",
+"O"+prog+" (CHAMFER MACRO ID OD)",
+"(HAAS)",
+"(CALLED BY O"+(prog+1)+")",
+"(--- MANUAL TNR - EDIT HERE ---)",
+"#101="+W(r0)+" (TNR r - 0 DRAWING PROFILE - OVER 0 TIP PATH NO COMP)",
+"#102="+W(clr)+" (CLEARANCE Z AND X)",
+"(CALLER T#20 SETS #101 - LEAVE T OFF TO USE #101)",
+"(CALLER Q#17 SETS #102 - LEAVE Q OFF TO USE #102)",
+"(H#11 1 = ID  2 = OD)",
+"(D#7 FINISHED DIA)",
+"(Z#26 CHAMFER Z LENGTH FROM Z0)",
+"(A#1 ANGLE FROM Z)",
+"(R#18 BLEND RADIUS - 0 = SHARP)",
+"(F#9 FEED)",
+"(--- CHECK ARGUMENTS ---)",
+"IF[#11EQ#0]GOTO901",
+"IF[#7EQ#0]GOTO901",
+"IF[#26EQ#0]GOTO901",
+"IF[#1EQ#0]GOTO901",
+"IF[#9EQ#0]GOTO901",
+"IF[#20EQ#0]GOTO10",
+"#101=#20",
+"N10",
+"IF[#17EQ#0]GOTO11",
+"#102=#17",
+"N11",
+"IF[#18NE#0]GOTO12",
+"#18=0.",
+"N12",
+"IF[#11EQ1.]GOTO13",
+"IF[#11EQ2.]GOTO13",
+"GOTO903",
+"N13",
+"IF[#7LE0.]GOTO902",
+"IF[#26LE0.]GOTO902",
+"IF[#1LE0.]GOTO902",
+"IF[#1GE90.]GOTO902",
+"IF[#9LE0.]GOTO902",
+"IF[#18LT0.]GOTO902",
+"IF[#101LT0.]GOTO902",
+"IF[#102LE0.]GOTO902",
+"(--- WORK OUT  #103 = 1 ID  -1 OD ---)",
+"#103=1.",
+"IF[#11EQ1.]GOTO20",
+"#103=-1.",
+"N20",
+"#104=TAN[#1]",
+"#105=COS[#1]",
+"#106=SIN[#1]",
+"#107=TAN[#1/2.]",
+"#108=#7+#103*2.*#26*#104",
+"#113=-#26-#101*[1.-#107]",
+"IF[#18GT0.]GOTO30",
+"(SHARP - START X)",
+"#110=#7+#103*2.*[[#26+#101]*#104-#101/#105+#101]",
+"GOTO40",
+"N30",
+"(BLEND - T, START X, ARC END X Z, ARC R)",
+"#114=#18*TAN[[90.-#1]/2.]",
+"IF[#114GT[#26/#105+.000001]]GOTO904",
+"#110=#108+#103*2.*[#114+#101]",
+"#115=#108-#103*2.*#114*#106+#103*2.*#101*[1.-#105]",
+"#116=-#114*#105-#101*[1.-#106]",
+"#117=#18+#101",
+"N40",
+"(--- CUT ---)",
+"G0 X#110",
+"G0 Z#102",
+"G1 Z0. F#9",
+"IF[#18GT0.]GOTO50",
+"G1 X#7 Z#113",
+"GOTO70",
+"N50",
+"IF[#103LT0.]GOTO55",
+"G2 X#115 Z#116 R#117",
+"GOTO60",
+"N55",
+"G3 X#115 Z#116 R#117",
+"N60",
+"G1 X#7 Z#113",
+"N70",
+"IF[#103LT0.]GOTO75",
+"G0 X[#7-#102]",
+"GOTO80",
+"N75",
+"G0 X[#7+#102]",
+"N80",
+"G0 Z#102",
+"M99",
+"N901 #3000=1(ARGUMENT MISSING)",
+"N902 #3000=2(SIZE OUT OF RANGE)",
+"N903 #3000=3(H IS 1 ID OR 2 OD)",
+"N904 #3000=4(BLEND R TOO BIG FOR CHAMFER)",
+"%"].join("\n")}
+function solve(i){
+ const side=(i.side==="od"||i.side==="OD")?"od":"id",sgn=side==="id"?1:-1;
+ const prog=num(i.prog),D=num(i.D),L=num(i.L),A=num(i.A),F=num(i.F),Q=num(i.Q);
+ if(!(prog>=1&&prog<=99998&&Math.floor(prog)===prog))throw"Program # must be a whole number";
+ if(!(D>0))throw"Finished diameter D must be more than 0";
+ if(!(L>0))throw"Chamfer Z length L must be more than 0";
+ if(!(A>0&&A<90))throw"Chamfer angle A must be more than 0° and less than 90°";
+ if(!(F>0))throw"Feed F must be more than 0";
+ if(!(Q>0))throw"Clearance must be more than 0";
+ const bl=!!i.bl,tn=!!i.tn;
+ const R=bl?num(i.R):0,r=tn?num(i.tnr):0;
+ if(bl&&!(R>0))throw"Blend radius R must be more than 0";
+ if(tn&&!(r>0))throw"Nose radius r must be more than 0";
+ const rad=A*Math.PI/180,tA=Math.tan(rad),cA=Math.cos(rad),sA=Math.sin(rad),tH=Math.tan(rad/2);
+ const Xc=D+sgn*2*L*tA,G=r*(1-tH),ZeP=-L-G;
+ let t=0,Xf=Xc,Xa=Xc,Za=0,XfP,XaP=0,ZaP=0,Rp=0;
+ if(bl){
+  t=R*Math.tan((90-A)*Math.PI/180/2);
+  if(t>L/cA+1e-6)throw"Blend radius R is too large for this chamfer";
+  Xf=Xc+sgn*2*t;Xa=Xc-sgn*2*t*sA;Za=-t*cA;
+  XfP=Xc+sgn*2*(t+r);XaP=Xa+sgn*2*r*(1-cA);ZaP=Za-r*(1-sA);Rp=R+r;
+ }else{
+  XfP=D+sgn*2*((L+r)*tA-r/cA+r);
+ }
+ const arc=side==="id"?"G02":"G03";
+ const moves=["G00 X"+W(XfP),"G00 Z"+W(Q),"G01 Z0. F"+W(F)];
+ if(bl)moves.push(arc+" X"+W(XaP)+" Z"+W(ZaP)+" R"+W(Rp));
+ moves.push("G01 X"+W(D)+" Z"+W(ZeP),"G00 X"+W(side==="id"?D-Q:D+Q),"G00 Z"+W(Q));
+ const caller=["%","O"+(prog+1)+" (CHAMFER CALLER)","(HAAS)","G0 G40 G80 G99","G28 U0.","G53 Z-420.","G50 S1800","G0 T0101","G96 S200 M3","Z50.",
+  "G65 P"+prog+" H"+(side==="id"?"1.":"2.")+" D"+W4(D)+" Z"+W4(L)+" A"+W4(A)+" R"+W4(R)+" T"+W4(r)+" F"+W4(F)+" Q"+W4(Q),
+  "G0 Z50.","G28 U0. M9","G53 Z-420.","M30","%"].join("\n");
+ return{side,sgn,prog,D,L,A,F,Q,bl,tn,R,r,Xc,t,G,Xf,Xa,Za,XfP,XaP,ZaP,Rp,XeP:D,ZeP,arc,moves,caller,macro:macroText(prog,r,Q)};
+}
+if(typeof module!=="undefined")module.exports={solve,W,W4,macroText};
+else{
+const $=id=>document.getElementById(id);
+function copyText(t,b){const o=b.textContent,done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=o,1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
+const KEYS=["prog","D","L","A","F","R","tnr","Q"];
+function setMode(){$("rl").hidden=!$("bl").checked;$("tl").hidden=!$("tn").checked}
+function save(){try{const o={side:$("side").value,bl:$("bl").checked,tn:$("tn").checked};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("chamfermacro",JSON.stringify(o))}catch(e){}}
+const Wl=v=>W(v).replace(/\.$/,"");
+function draw(r){const s=$("svg"),box=$("diag");if(!r){s.innerHTML="";box.hidden=true;return}box.hidden=false;
+ const id=r.side==="id",sg=r.sgn;
+ const rF=r.Xf/2,rA=r.Xa/2,rC=r.Xc/2,rD=r.D/2,zA=r.Za,zE=-r.L;
+ const span=Math.max(Math.abs(rC-rD),1e-9);
+ const padAir=Math.max(span*0.9,r.L*0.12,r.R*0.9,0.15),padMat=Math.max(span*0.45,r.L*0.08,r.R*0.5,0.1);
+ const rLow=Math.min(rD,rC)-(id?padAir:padMat),rHigh=Math.max(rD,rC)+(id?padMat:padAir);
+ const zmin=zE-Math.max(r.L*0.5,r.R,span*0.5,0.15),zmax=Math.max(r.L*0.12,r.R*0.6,0.1);
+ const boxL=16,boxR=304,boxT=26,boxB=150;
+ const sc=Math.min((boxR-boxL)/(zmax-zmin),(boxB-boxT)/(rHigh-rLow));
+ const zW=(zmax-zmin)*sc,rW=(rHigh-rLow)*sc,x0=boxL+(boxR-boxL-zW)/2,yB=boxB-(boxB-boxT-rW)/2;
+ const px=z=>x0+(z-zmin)*sc,py=q=>yB-(q-rLow)*sc;
+ const fx=px(0),fy=py(rF),ax=px(zA),ay=py(rA),ex=px(zE),ey=py(rD),bx=px(zmin),fillY=id?py(rHigh):py(rLow);
+ let arc="";
+ if(r.bl){const zc=-r.R,rc=rF,a0=Math.atan2(rF-rc,0-zc),a1=Math.atan2(rA-rc,zA-zc);for(let k=1;k<=24;k++){const a=a0+(a1-a0)*k/24;arc+="L"+px(zc+r.R*Math.cos(a)).toFixed(1)+" "+py(rc+r.R*Math.sin(a)).toFixed(1)+" "}}
+ const T=(x,y,t,c,a)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="10" fill="${c||"#000"}" text-anchor="${a||"middle"}">${t}</text>`;
+ let h=`<defs><marker id="cbar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>`;
+ h+=`<path d="M${fx.toFixed(1)} ${fillY.toFixed(1)} L${fx.toFixed(1)} ${fy.toFixed(1)} ${arc}L${ex.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${ey.toFixed(1)} L${bx.toFixed(1)} ${fillY.toFixed(1)}Z" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>`;
+ h+=`<line x1="${fx}" y1="14" x2="${fx}" y2="${boxB}" stroke="#c62828" stroke-dasharray="4"/>`+T(fx+4,12,"Z0","#c62828","start");
+ h+=`<circle cx="${fx}" cy="${fy}" r="3.5" fill="#2e7d32"/><circle cx="${ex}" cy="${ey}" r="3.5" fill="#2e7d32"/>`;
+ if(r.bl)h+=`<circle cx="${ax}" cy="${ay}" r="3.5" fill="#2e7d32"/>`;
+ const ar=18,aa=r.A*Math.PI/180;
+ let ang="";for(let k=0;k<=12;k++){const a=aa*k/12;ang+=(k?"L":"M")+(ex+ar*Math.cos(a)).toFixed(1)+" "+(ey-sg*ar*Math.sin(a)).toFixed(1)+" "}
+ h+=`<path d="${ang}" fill="none" stroke="#333" stroke-width="1"/>`;
+  h+=T(ex+ar+6,ey+(id?12:-6),"A "+Wl(r.A)+"°","#333","start");
+ // Ø label at the end point, on the chuck side
+ h+=T(ex-6,ey+(id?13:-6),"Ø"+Wl(r.D),"#1565c0","end");
+ if(r.bl)h+=T(fx+8,fy+(id?18:-10),"R "+Wl(r.R),"#6a1b9a","start");
+ const ly=176,lx0=px(0),lx1=px(zE);
+ h+=`<line x1="${lx0}" y1="${ly}" x2="${lx1}" y2="${ly}" stroke="#333" marker-start="url(#cbar)" marker-end="url(#cbar)"/>`+T((lx0+lx1)/2,ly-5,"L "+Wl(r.L),"#333");
+ h+=T(8,196,"← chuck","#555","start");
+ s.innerHTML=h;
+ $("diagcap").textContent="Drawing profile. Z0 = front face, X = diameter. Dots are the drawing points.";
+}
+function calc(){$("err").textContent="";
+ try{const r=solve({side:$("side").value,prog:$("prog").value,D:$("D").value,L:$("L").value,A:$("A").value,F:$("F").value,Q:$("Q").value,bl:$("bl").checked,R:$("R").value,tn:$("tn").checked,tnr:$("tnr").value});
+  $("cp").textContent=r.caller;$("mp").textContent=r.macro;$("pp").textContent=r.moves.join("\n");
+  $("cn").textContent="O"+(r.prog+1);$("mn").textContent="O"+r.prog;
+  $("res").hidden=false;$("fm").hidden=false;draw(r);save()}
+ catch(e){$("err").textContent=e;$("res").hidden=true;$("fm").hidden=true;draw(null)}}
+document.querySelectorAll(".copy").forEach(b=>{b.onclick=()=>copyText($(b.dataset.src).textContent,b)});
+$("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");$("side").value="id";$("bl").checked=false;$("tn").checked=false;setMode();$("err").textContent="";$("res").hidden=true;$("fm").hidden=true;draw(null);try{localStorage.removeItem("chamfermacro")}catch(e){}};
+$("bl").onchange=()=>{setMode();calc()};$("tn").onchange=()=>{setMode();calc()};
+$("side").onchange=calc;
+KEYS.forEach(k=>$(k).oninput=calc);
+const DEF={prog:8010,D:130,L:2,A:17.5,F:0.1,R:0.5,tnr:0.8,Q:2};
+KEYS.forEach(k=>$(k).value=DEF[k]);$("bl").checked=true;
+try{const s=JSON.parse(localStorage.getItem("chamfermacro")||"null");if(s){if(s.side==="id"||s.side==="od")$("side").value=s.side;KEYS.forEach(k=>{if(s[k]!=null)$(k).value=s[k]});$("bl").checked=!!s.bl;$("tn").checked=!!s.tn}}catch(e){}
+setMode();calc();
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
