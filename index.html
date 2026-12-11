@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Adam's Lathe Calculators</title>
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#003A8C">
 <link rel="stylesheet" href="css/app.css">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -34,5 +35,6 @@
   <a href="chamfer-macro/">Chamfer Macro (G65 caller + Macro B)</a>
 </nav>
 <p class="hint">Open one, then Chrome menu ⋮ → Add to Home screen.</p>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
 </html>
