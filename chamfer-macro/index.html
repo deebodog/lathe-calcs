@@ -42,6 +42,7 @@ return ["%",
 "O"+prog+" (CHAMFER MACRO ID OD)",
 "(HAAS)",
 "(CALLED BY O"+(prog+1)+")",
+"(CALL CLEAR IN FRONT OF Z0)",
 "(--- MANUAL TNR - EDIT HERE ---)",
 "#101="+W(r0)+" (TNR r - 0 DRAWING PROFILE - OVER 0 TIP PATH NO COMP)",
 "#102="+W(clr)+" (CLEARANCE Z AND X)",
@@ -80,47 +81,51 @@ return ["%",
 "IF[#18LT0.]GOTO902",
 "IF[#101LT0.]GOTO902",
 "IF[#102LE0.]GOTO902",
-"(--- WORK OUT  #103 = 1 ID  -1 OD ---)",
-"#103=1.",
+"(--- WORK OUT  #2 = 1 ID  -1 OD ---)",
+"#2=1.",
 "IF[#11EQ1.]GOTO20",
-"#103=-1.",
+"#2=-1.",
 "N20",
-"#104=TAN[#1]",
-"#105=COS[#1]",
-"#106=SIN[#1]",
-"#107=TAN[#1/2.]",
-"#108=#7+#103*2.*#26*#104",
-"#113=-#26-#101*[1.-#107]",
+"#3=TAN[#1]",
+"#4=COS[#1]",
+"#5=SIN[#1]",
+"#6=TAN[#1/2.]",
+"#8=#7+#2*2.*#26*#3",
+"#28=-#26-#101*[1.-#6]",
 "IF[#18GT0.]GOTO30",
 "(SHARP - START X)",
-"#110=#7+#103*2.*[[#26+#101]*#104-#101/#105+#101]",
+"#27=#7+#2*2.*[[#26+#101]*#3-#101/#4+#101]",
 "GOTO40",
 "N30",
 "(BLEND - T, START X, ARC END X Z, ARC R)",
-"#114=#18*TAN[[90.-#1]/2.]",
-"IF[#114GT[#26/#105+.000001]]GOTO904",
-"#110=#108+#103*2.*[#114+#101]",
-"#115=#108-#103*2.*#114*#106+#103*2.*#101*[1.-#105]",
-"#116=-#114*#105-#101*[1.-#106]",
-"#117=#18+#101",
+"#29=#18*TAN[[90.-#1]/2.]",
+"IF[#29GT[#26/#4+.000001]]GOTO904",
+"#27=#8+#2*2.*[#29+#101]",
+"#30=#8-#2*2.*#29*#5+#2*2.*#101*[1.-#4]",
+"#31=-#29*#4-#101*[1.-#5]",
+"#32=#18+#101",
 "N40",
+"IF[#27LE0.]GOTO905",
+"IF[#2LT0.]GOTO45",
+"IF[[#7-#102]LE0.]GOTO906",
+"N45",
 "(--- CUT ---)",
-"G0 X#110",
+"G0 X#27",
 "G0 Z#102",
 "G1 Z0. F#9",
 "IF[#18GT0.]GOTO50",
-"G1 X#7 Z#113",
+"G1 X#7 Z#28",
 "GOTO70",
 "N50",
-"IF[#103LT0.]GOTO55",
-"G2 X#115 Z#116 R#117",
+"IF[#2LT0.]GOTO55",
+"G2 X#30 Z#31 R#32",
 "GOTO60",
 "N55",
-"G3 X#115 Z#116 R#117",
+"G3 X#30 Z#31 R#32",
 "N60",
-"G1 X#7 Z#113",
+"G1 X#7 Z#28",
 "N70",
-"IF[#103LT0.]GOTO75",
+"IF[#2LT0.]GOTO75",
 "G0 X[#7-#102]",
 "GOTO80",
 "N75",
@@ -132,16 +137,19 @@ return ["%",
 "N902 #3000=2(SIZE OUT OF RANGE)",
 "N903 #3000=3(H IS 1 ID OR 2 OD)",
 "N904 #3000=4(BLEND R TOO BIG FOR CHAMFER)",
+"N905 #3000=5(START X AT OR BELOW X0)",
+"N906 #3000=6(ID RETRACT AT OR BELOW X0)",
 "%"].join("\n")}
 function solve(i){
  const side=(i.side==="od"||i.side==="OD")?"od":"id",sgn=side==="id"?1:-1;
  const prog=num(i.prog),D=num(i.D),L=num(i.L),A=num(i.A),F=num(i.F),Q=num(i.Q);
- if(!(prog>=1&&prog<=99998&&Math.floor(prog)===prog))throw"Program # must be a whole number";
+ if(!(prog>=1&&prog<=99998&&Math.floor(prog)===prog))throw"Program # must be a whole number from 1 to 99998";
  if(!(D>0))throw"Finished diameter D must be more than 0";
  if(!(L>0))throw"Chamfer Z length L must be more than 0";
  if(!(A>0&&A<90))throw"Chamfer angle A must be more than 0° and less than 90°";
  if(!(F>0))throw"Feed F must be more than 0";
  if(!(Q>0))throw"Clearance must be more than 0";
+ if(side==="id"&&D-Q<=0)throw"Clearance must be less than bore diameter D";
  const bl=!!i.bl,tn=!!i.tn;
  const R=bl?num(i.R):0,r=tn?num(i.tnr):0;
  if(bl&&!(R>0))throw"Blend radius R must be more than 0";
@@ -157,6 +165,7 @@ function solve(i){
  }else{
   XfP=D+sgn*2*((L+r)*tA-r/cA+r);
  }
+ if(XfP<=0)throw"Start X crosses X0 (reduce chamfer, blend R, or TNR)";
  const arc=side==="id"?"G02":"G03";
  const moves=["G00 X"+W(XfP),"G00 Z"+W(Q),"G01 Z0. F"+W(F)];
  if(bl)moves.push(arc+" X"+W(XaP)+" Z"+W(ZaP)+" R"+W(Rp));
