@@ -304,4 +304,29 @@ assert.throws(()=>solve({...base,prog:80.5}),/Program/);
  eq(solve({...base,side:"od",tn:true,tnr:0.8,bl:false,R:""}).caller.split("\n").find(l=>l.startsWith("G65")),"G65 P8010 H2. D130. Z2. A17.5 R0. T0.8 F0.1 Q2.");
  ok(/#101=0\. \(TNR r/.test(s.macro));ok(/#102=2\. \(CLEARANCE/.test(s.macro));
 }
+
+// v2 guards: local scratch vars only (#103+ unused), X0 guards in UI + macro, prog range wording
+{
+ const s=solve(base);
+ const hi=(s.macro.match(/#1\d\d/g)||[]).filter(v=>v!=="#101"&&v!=="#102");
+ eq(hi.length,0,"no global scratch vars above #102");
+ ok(s.macro.includes("(CALL CLEAR IN FRONT OF Z0)"),"clear of Z0 note");
+}
+{
+ let err="";try{solve({...base,side:"od",D:5,L:3,A:45,bl:false})}catch(e){err=String(e)}
+ ok(err.includes("X0"),"UI rejects OD start X <= 0");
+ const m=macroText(8010,0,2);
+ eq(run(m,{H:2,D:5,Z:3,A:45,R:0,T:0,F:0.1,Q:2}).alarm,5,"macro alarm 5 on OD start X <= 0");
+}
+{
+ let err="";try{solve({...base,side:"id",D:1.5,Q:2})}catch(e){err=String(e)}
+ ok(err.includes("Clearance"),"UI rejects ID retract <= 0");
+ const m=macroText(8010,0,2);
+ eq(run(m,{H:1,D:1.5,Z:0.5,A:17.5,R:0,T:0,F:0.1,Q:2}).alarm,6,"macro alarm 6 on ID retract <= 0");
+}
+{
+ let err="";try{solve({...base,prog:99999})}catch(e){err=String(e)}
+ ok(err.includes("1 to 99998"),"prog range error mentions 1 to 99998");
+}
+
 console.log("ok  chamfer-macro tests ("+n+" checks)");
