@@ -1,0 +1,349 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's G76 Threading Calculator</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#res[hidden]{display:none!important}
+.cards-out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.card-out{background:#fff;border:1px solid #C8D4E3;border-radius:8px;padding:9px 10px;min-width:0}
+.card-out.hi{border-color:#003A8C;background:#F5F9FF}
+.card-out .k{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#556}
+.card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px;overflow-wrap:anywhere}
+.card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.cyc{margin:8px 0 0}
+.cyc summary{font-size:.9em;font-weight:600;color:#003A8C;padding:8px 0;cursor:pointer}
+.line{margin-top:10px}
+.line .lbl{font-family:var(--font,system-ui,sans-serif);font-size:12px;font-weight:700;color:#445;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+#res .line pre{font-size:.93em;white-space:pre-wrap;overflow-wrap:normal;word-break:normal}
+.line button.copy{width:auto;min-width:130px;padding:10px 18px}
+.note-box{margin-top:8px;padding:8px 10px;border-radius:6px;background:#FFF8E6;border:1px solid #E6C46A;color:#5C4200;font-size:12.5px;line-height:1.4}
+.note-box b{color:#3D2B00}
+.full{grid-column:1/-1}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>G76 Threading (60° / 55° / BA)</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+
+<div class="g">
+<label>Controller<select id="ctrl"><option value="fanuc">Fanuc (2-block)</option><option value="haas">Haas (1-block)</option></select></label>
+<label>Thread type<select id="side"><option value="od">External (OD)</option><option value="id">Internal (ID)</option></select></label>
+<label class="full">Thread form / angle<select id="form">
+  <option value="60">60° — Metric / UN (ISO)</option>
+  <option value="55">55° — Whitworth / BSP / BSW / BSF</option>
+  <option value="47.5">47.5° — BA (British Association)</option>
+</select></label>
+<label class="full">Quick lookup (optional)<select id="preset">
+  <option value="">Custom size</option>
+  <optgroup label="BSP Parallel (G) — 55°">
+    <option value="bsp-1/8">1/8&quot; BSP — Ø9.728 × 28 TPI</option>
+    <option value="bsp-1/4">1/4&quot; BSP — Ø13.157 × 19 TPI</option>
+    <option value="bsp-3/8">3/8&quot; BSP — Ø16.662 × 19 TPI</option>
+    <option value="bsp-1/2">1/2&quot; BSP — Ø20.955 × 14 TPI</option>
+    <option value="bsp-5/8">5/8&quot; BSP — Ø22.911 × 14 TPI</option>
+    <option value="bsp-3/4">3/4&quot; BSP — Ø26.441 × 14 TPI</option>
+    <option value="bsp-1">1&quot; BSP — Ø33.249 × 11 TPI</option>
+    <option value="bsp-1-1/4">1-1/4&quot; BSP — Ø41.910 × 11 TPI</option>
+    <option value="bsp-1-1/2">1-1/2&quot; BSP — Ø47.803 × 11 TPI</option>
+    <option value="bsp-2">2&quot; BSP — Ø59.614 × 11 TPI</option>
+  </optgroup>
+  <optgroup label="BA (BS 93) — 47.5°">
+    <option value="ba-0">0 BA — Ø6.00 × 1.00 mm</option>
+    <option value="ba-1">1 BA — Ø5.30 × 0.90 mm</option>
+    <option value="ba-2">2 BA — Ø4.70 × 0.81 mm</option>
+    <option value="ba-3">3 BA — Ø4.10 × 0.73 mm</option>
+    <option value="ba-4">4 BA — Ø3.60 × 0.66 mm</option>
+    <option value="ba-5">5 BA — Ø3.20 × 0.59 mm</option>
+    <option value="ba-6">6 BA — Ø2.80 × 0.53 mm</option>
+    <option value="ba-7">7 BA — Ø2.50 × 0.48 mm</option>
+    <option value="ba-8">8 BA — Ø2.20 × 0.43 mm</option>
+    <option value="ba-9">9 BA — Ø1.90 × 0.39 mm</option>
+    <option value="ba-10">10 BA — Ø1.70 × 0.35 mm</option>
+  </optgroup>
+  <optgroup label="ISO Metric Coarse — 60°">
+    <option value="m6">M6 × 1.0</option>
+    <option value="m8">M8 × 1.25</option>
+    <option value="m10">M10 × 1.5</option>
+    <option value="m12">M12 × 1.75</option>
+    <option value="m16">M16 × 2.0</option>
+    <option value="m20">M20 × 2.5</option>
+    <option value="m24">M24 × 3.0</option>
+    <option value="m30">M30 × 3.5</option>
+  </optgroup>
+</select></label>
+<label>Major Ø (mm)<input id="major" type="number" inputmode="decimal" step="any"></label>
+<label>Pitch unit<select id="punit"><option value="mm">Pitch (mm)</option><option value="tpi">TPI</option></select></label>
+<label id="pitchL">Pitch (mm)<input id="pitch" type="number" inputmode="decimal" step="any"></label>
+<label>Thread length (mm)<input id="len" type="number" inputmode="decimal" step="any"></label>
+<label>Rough passes (K)<input id="passes" type="number" inputmode="numeric" step="1"></label>
+<label>Z mode<select id="zmode"><option value="abs">Absolute Z</option><option value="inc">Incremental W (shoulder-safe)</option></select></label>
+</div>
+
+<details class="cyc" id="cyc"><summary>Cycle options: Lead-in, X clear, Spring, R, Min DOC</summary>
+<div class="g">
+<label>Z lead-in (mm)<input id="lead" type="number" inputmode="decimal" step="any"></label>
+<label>X clearance (Ø mm)<input id="xclear" type="number" inputmode="decimal" step="any"></label>
+<label>Spring passes (Fanuc)<input id="spring" type="number" inputmode="numeric" step="1"></label>
+<label>Chamfer pullout (0.1P)<input id="chamf" type="number" inputmode="numeric" step="1"></label>
+<label>Finish allow R (mm)<input id="rfin" type="number" inputmode="decimal" step="any"></label>
+<label>Min DOC Q (mm)<input id="mindoc" type="number" inputmode="decimal" step="any"></label>
+</div></details>
+
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+
+<div id="res" hidden>
+<div class="cards-out">
+<div class="card-out hi"><div class="k">Thread depth (h)</div><div class="v" id="vh"></div><div class="s" id="vhs"></div></div>
+<div class="card-out hi"><div class="k" id="kcore">Core / Minor Ø</div><div class="v" id="vcore"></div><div class="s" id="vcores"></div></div>
+<div class="card-out"><div class="k">First pass (H/√K)</div><div class="v" id="vfp"></div><div class="s" id="vfps"></div></div>
+<div class="card-out"><div class="k">Pitch / Form</div><div class="v" id="vpitch"></div><div class="s" id="vpitchs"></div></div>
+</div>
+<div class="line"><div class="lbl" id="l76">Fanuc (2-block) G76</div><pre id="g76"></pre><button type="button" class="copy" id="c76">Copy G76</button></div>
+<div class="note-box" id="note"></div>
+</div>
+
+<script>
+const PRESETS={
+  "bsp-1/8":{form:"55",major:9.728,punit:"tpi",pitch:28,label:"1/8 BSP"},
+  "bsp-1/4":{form:"55",major:13.157,punit:"tpi",pitch:19,label:"1/4 BSP"},
+  "bsp-3/8":{form:"55",major:16.662,punit:"tpi",pitch:19,label:"3/8 BSP"},
+  "bsp-1/2":{form:"55",major:20.955,punit:"tpi",pitch:14,label:"1/2 BSP"},
+  "bsp-5/8":{form:"55",major:22.911,punit:"tpi",pitch:14,label:"5/8 BSP"},
+  "bsp-3/4":{form:"55",major:26.441,punit:"tpi",pitch:14,label:"3/4 BSP"},
+  "bsp-1":{form:"55",major:33.249,punit:"tpi",pitch:11,label:"1 BSP"},
+  "bsp-1-1/4":{form:"55",major:41.910,punit:"tpi",pitch:11,label:"1-1/4 BSP"},
+  "bsp-1-1/2":{form:"55",major:47.803,punit:"tpi",pitch:11,label:"1-1/2 BSP"},
+  "bsp-2":{form:"55",major:59.614,punit:"tpi",pitch:11,label:"2 BSP"},
+  "ba-0":{form:"47.5",major:6.0,punit:"mm",pitch:1.0,label:"0 BA"},
+  "ba-1":{form:"47.5",major:5.3,punit:"mm",pitch:0.9,label:"1 BA"},
+  "ba-2":{form:"47.5",major:4.7,punit:"mm",pitch:0.81,label:"2 BA"},
+  "ba-3":{form:"47.5",major:4.1,punit:"mm",pitch:0.73,label:"3 BA"},
+  "ba-4":{form:"47.5",major:3.6,punit:"mm",pitch:0.66,label:"4 BA"},
+  "ba-5":{form:"47.5",major:3.2,punit:"mm",pitch:0.59,label:"5 BA"},
+  "ba-6":{form:"47.5",major:2.8,punit:"mm",pitch:0.53,label:"6 BA"},
+  "ba-7":{form:"47.5",major:2.5,punit:"mm",pitch:0.48,label:"7 BA"},
+  "ba-8":{form:"47.5",major:2.2,punit:"mm",pitch:0.43,label:"8 BA"},
+  "ba-9":{form:"47.5",major:1.9,punit:"mm",pitch:0.39,label:"9 BA"},
+  "ba-10":{form:"47.5",major:1.7,punit:"mm",pitch:0.35,label:"10 BA"},
+  "m6":{form:"60",major:6,punit:"mm",pitch:1,label:"M6X1"},
+  "m8":{form:"60",major:8,punit:"mm",pitch:1.25,label:"M8X1.25"},
+  "m10":{form:"60",major:10,punit:"mm",pitch:1.5,label:"M10X1.5"},
+  "m12":{form:"60",major:12,punit:"mm",pitch:1.75,label:"M12X1.75"},
+  "m16":{form:"60",major:16,punit:"mm",pitch:2,label:"M16X2"},
+  "m20":{form:"60",major:20,punit:"mm",pitch:2.5,label:"M20X2.5"},
+  "m24":{form:"60",major:24,punit:"mm",pitch:3,label:"M24X3"},
+  "m30":{form:"60",major:30,punit:"mm",pitch:3.5,label:"M30X3.5"}
+};
+
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
+function fmt(v){const r=Math.round(v*1000+1e-9*Math.sign(v||1))/1000;if(Math.abs(r)<1e-9)return "0";return r.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")}
+function gw(v){const s=fmt(v);return s.includes(".")?s:s+"."}
+function pad2(n){return String(Math.max(0,Math.min(99,Math.round(n)))).padStart(2,"0")}
+
+function solve(i){
+  const ctrl=i.ctrl==="haas"?"haas":"fanuc";
+  const side=i.side==="id"?"id":"od";
+  const form=String(i.form||"60");
+  if(form!=="60"&&form!=="55"&&form!=="47.5")throw"Thread form must be 60, 55, or 47.5";
+  const punit=i.punit==="tpi"?"tpi":"mm";
+  const zmode=i.zmode==="inc"?"inc":"abs";
+
+  const major=num(i.major);
+  if(!(major>0))throw"Major diameter must be more than 0";
+  const pitchIn=num(i.pitch);
+  if(!(pitchIn>0))throw punit==="tpi"?"TPI must be more than 0":"Pitch must be more than 0";
+  const pitch=punit==="tpi"?25.4/pitchIn:pitchIn;
+  if(!(pitch>0))throw"Pitch must be more than 0";
+
+  const len=num(i.len);
+  if(!(len>0))throw"Thread length must be more than 0";
+
+  let passes=num(i.passes);if(!isFinite(passes))passes=18;
+  if(!(passes>=1)||Math.abs(passes-Math.round(passes))>1e-9)throw"Rough passes K must be a whole number, 1 or more";
+  passes=Math.round(passes);
+
+  let lead=num(i.lead);if(!isFinite(lead))lead=5;
+  if(lead<0)throw"Z lead-in must be 0 or more";
+
+  let xclear=num(i.xclear);if(!isFinite(xclear))xclear=5;
+  if(!(xclear>0))throw"X clearance must be more than 0";
+
+  let spring=num(i.spring);if(!isFinite(spring))spring=3;
+  if(spring<0||spring>99||Math.abs(spring-Math.round(spring))>1e-9)throw"Spring passes must be 0 to 99";
+  spring=Math.round(spring);
+
+  let chamf=num(i.chamf);if(!isFinite(chamf))chamf=0;
+  if(chamf<0||chamf>99||Math.abs(chamf-Math.round(chamf))>1e-9)throw"Chamfer pullout must be 0 to 99";
+  chamf=Math.round(chamf);
+
+  let rfin=num(i.rfin);if(!isFinite(rfin))rfin=0.05;
+  if(rfin<0)throw"Finish allowance R must be 0 or more";
+
+  let mindoc=num(i.mindoc);if(!isFinite(mindoc))mindoc=0.1;
+  if(!(mindoc>0))throw"Min DOC must be more than 0";
+
+  // Radial thread height h (mm)
+  let h,factorLabel;
+  if(form==="60"){
+    if(side==="od"){
+      h=(Math.cos(Math.PI/6)*pitch/24)*17; // 0.6134347 * P
+      factorLabel="0.61343P";
+    }else{
+      h=Math.cos(Math.PI/6)*pitch*(5/8);   // 0.5412659 * P
+      factorLabel="0.54127P";
+    }
+  }else if(form==="55"){
+    h=(0.5/Math.tan(27.5*Math.PI/180))*pitch*(2/3); // 0.640327 * P
+    factorLabel="0.64033P";
+  }else{
+    h=0.6*pitch; // BS 93 BA: 0.6000 * P
+    factorLabel="0.6000P";
+  }
+
+  const minor=major-2*h;
+  if(!(minor>0))throw"Core / Minor diameter is 0 or less — check Major Ø and Pitch";
+
+  const targetX=side==="od"?minor:major;
+  const startX=side==="od"?major+xclear:minor-xclear;
+  if(!(startX>0))throw"ID start X is 0 or less — reduce X clearance or check bore size";
+
+  // Constant-chip-area first pass (Adam's O0005 formula: H / sqrt(K))
+  const firstPassRaw=h/Math.sqrt(passes);
+  const pMicrons=Math.max(1,Math.floor(h*1000+1e-9));
+  const qFirstMicrons=Math.max(20,Math.floor(firstPassRaw*1000+1e-9));
+  const minDocReqMicrons=Math.max(20,Math.floor(mindoc*1000+1e-9));
+  let qMinMicrons=minDocReqMicrons;
+  let minClamped=false;
+  if(qFirstMicrons<minDocReqMicrons){
+    qMinMicrons=Math.max(20,Math.floor(qFirstMicrons/2));
+    minClamped=true;
+  }
+  if(qMinMicrons>qFirstMicrons)qMinMicrons=qFirstMicrons;
+
+  const firstPassHaas=Math.max(0.02,firstPassRaw);
+
+  // Controller infeed angle codes
+  const fanucAngle=form==="60"?"60":form==="55"?"55":"00";
+  const haasAngle=form==="60"?60:form==="55"?55:47;
+
+  // Plain uppercase 7-bit ASCII comment
+  const formTag=form==="47.5"?"47.5 DEG BA":form==="55"?"55 DEG WHIT":"60 DEG";
+  const sideTag=side==="od"?"OD":"ID";
+  const sizeTag="DIA "+fmt(major)+" X P"+fmt(pitch)+(punit==="tpi"?" "+fmt(pitchIn)+"TPI":"");
+  const zNote=zmode==="inc"?" - START R"+fmt(lead)+" IN FRONT":"";
+  const comment="("+sizeTag+" "+formTag+" "+sideTag+zNote+")";
+
+  const zWord=zmode==="inc"?"W-"+gw(len+lead):"Z-"+gw(len);
+  const startLines=zmode==="inc"
+    ?"G0 X"+gw(startX)
+    :"G0 X"+gw(startX)+"\nZ"+gw(lead);
+
+  const pWord="P"+pad2(spring)+pad2(chamf)+fanucAngle;
+  let g76;
+  if(ctrl==="fanuc"){
+    g76=comment+"\n"+startLines
+      +"\nG76 "+pWord+" Q"+qMinMicrons+" R"+gw(rfin)
+      +"\nG76 X"+gw(targetX)+" "+zWord+" P"+pMicrons+" Q"+qFirstMicrons+" F"+gw(pitch);
+  }else{
+    g76=comment+"\n"+startLines
+      +"\nG76 X"+gw(targetX)+" "+zWord+" K"+gw(h)+" D"+gw(firstPassHaas)+" A"+haasAngle+" F"+gw(pitch);
+  }
+
+  return{
+    ctrl,side,form,punit,zmode,major,pitchIn,pitch,len,passes,lead,xclear,
+    spring,chamf,rfin,mindoc,h,factorLabel,minor,targetX,startX,
+    firstPassRaw,firstPassHaas,pMicrons,qFirstMicrons,qMinMicrons,minClamped,
+    fanucAngle,haasAngle,pWord,g76
+  };
+}
+
+if(typeof module!=="undefined")module.exports={solve,fmt,gw,PRESETS};
+else{
+const $=id=>document.getElementById(id);
+const KEYS=["ctrl","side","form","preset","major","punit","pitch","len","passes","zmode","lead","xclear","spring","chamf","rfin","mindoc"];
+function copyText(t,b){const old=b.textContent;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb())}else fb();
+ function fb(){const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(a);done()}}
+function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("g76calc",JSON.stringify(o))}catch(e){}}
+function pitchUI(){
+  const isTpi=$("punit").value==="tpi";
+  $("pitchL").firstChild.nodeValue=isTpi?"TPI (threads/inch)":"Pitch (mm)";
+}
+function applyPreset(){
+  const p=PRESETS[$("preset").value];
+  if(!p)return;
+  $("form").value=p.form;
+  $("major").value=p.major;
+  $("punit").value=p.punit;
+  $("pitch").value=p.pitch;
+  if(!$("len").value)$("len").value=p.form==="47.5"?10:20;
+  // Auto-reduce X clearance for tiny BA internal threads so startX stays > 0
+  if($("side").value==="id"&&p.major<6)$("xclear").value=0.5;
+  calc();
+}
+function calc(){
+  $("err").textContent="";pitchUI();
+  const inp={};KEYS.forEach(k=>inp[k]=$(k).value);
+  try{
+    const r=solve(inp);
+    $("vh").textContent=fmt(r.h)+" mm";
+    $("vhs").textContent=r.factorLabel+" · P"+r.pMicrons+" µm";
+    $("kcore").textContent=r.side==="od"?"Core / Minor Ø":"Pre-bore / Minor Ø";
+    $("vcore").textContent="Ø"+fmt(r.minor);
+    $("vcores").textContent="G76 X"+gw(r.targetX)+" · start X"+gw(r.startX);
+    $("vfp").textContent=fmt(r.ctrl==="fanuc"?r.qFirstMicrons/1000:r.firstPassHaas)+" mm";
+    $("vfps").textContent=r.ctrl==="fanuc"
+      ?"Q"+r.qFirstMicrons+" · min Q"+r.qMinMicrons+(r.minClamped?" (clamped)":"")
+      :"D"+gw(r.firstPassHaas)+" · "+r.passes+" rough passes";
+    $("vpitch").textContent="F"+gw(r.pitch);
+    $("vpitchs").textContent=(r.punit==="tpi"?fmt(r.pitchIn)+" TPI · ":"")+r.form+"° "+(r.side==="od"?"OD":"ID");
+    $("l76").textContent=r.ctrl==="fanuc"?"Fanuc (2-block) G76":"Haas (1-block) G76";
+    $("g76").textContent=r.g76;
+
+    const notes=[];
+    if(r.ctrl==="haas"){
+      notes.push("<b>No decimal on A"+r.haasAngle+":</b> Haas G76 A must be a plain integer (Setting 162 auto-decimal trap).");
+      if(r.form==="47.5")notes.push("<b>47.5° BA on Haas:</b> Uses <b>A47</b> (integer-only; 47° clears the trailing flank).");
+    }else{
+      notes.push("<b>No decimal on P"+r.pMicrons+", Q"+r.qFirstMicrons+", Q"+r.qMinMicrons+":</b> Fanuc G76 takes whole microns (1 mm = 1000).");
+      if(r.form==="47.5")notes.push("<b>47.5° BA on Fanuc:</b> Uses <b>"+r.pWord+"</b> (00 radial infeed — Fanuc G76 angle only accepts 00, 29, 30, 55, 60, 80).");
+    }
+    if(r.minClamped&&r.ctrl==="fanuc")notes.push("<b>Fine-pitch clamp:</b> Min DOC auto-dropped to Q"+r.qMinMicrons+" so it stays below first pass Q"+r.qFirstMicrons+".");
+    if(r.zmode==="inc")notes.push("<b>Incremental W:</b> Position tool "+fmt(r.lead)+" mm in front of thread start Z before running G76.");
+    $("note").innerHTML=notes.join("<br>");
+    $("res").hidden=false;
+  }catch(e){
+    $("res").hidden=true;
+    if($("major").value||$("pitch").value||$("len").value)$("err").textContent=e;
+  }
+  save();
+}
+$("preset").addEventListener("change",applyPreset);
+["form","major","punit","pitch"].forEach(k=>{
+  $(k).addEventListener("input",()=>{$("preset").value="";calc()});
+  $(k).addEventListener("change",()=>{$("preset").value="";calc()});
+});
+$("side").addEventListener("change",()=>{if($("side").value==="id"&&num($("major").value)<=6&&num($("xclear").value)===5)$("xclear").value="0.5";calc()});
+["ctrl","len","passes","zmode","lead","xclear","spring","chamf","rfin","mindoc"].forEach(k=>{
+  $(k).addEventListener("input",calc);
+  $(k).addEventListener("change",calc);
+});
+$("c76").addEventListener("click",()=>copyText($("g76").textContent,$("c76")));
+$("clr").addEventListener("click",()=>{
+  ["preset","major","pitch","len"].forEach(k=>$(k).value="");
+  $("passes").value="18";$("lead").value="5";$("xclear").value="5";
+  $("spring").value="3";$("chamf").value="0";$("rfin").value="0.05";$("mindoc").value="0.1";
+  calc();
+});
+let loaded=false;
+try{
+  const o=JSON.parse(localStorage.getItem("g76calc")||"null");
+  if(o){KEYS.forEach(k=>{if(o[k]!=null)$(k).value=o[k]});loaded=true}
+}catch(e){}
+if(!loaded){
+  $("ctrl").value="fanuc";$("side").value="od";$("form").value="60";$("preset").value="m20";
+  $("major").value="20";$("punit").value="mm";$("pitch").value="2.5";$("len").value="25";
+  $("passes").value="18";$("zmode").value="abs";$("lead").value="5";$("xclear").value="5";
+  $("spring").value="3";$("chamf").value="0";$("rfin").value="0.05";$("mindoc").value="0.1";
+}
+calc();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+}
+</script></body></html>

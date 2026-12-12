@@ -1,0 +1,13 @@
+{
+  "name": "Adam's G76 Threading Calculator",
+  "short_name": "G76 Thread",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#EEF3F9",
+  "theme_color": "#003A8C",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
