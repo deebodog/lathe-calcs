@@ -58,7 +58,8 @@ table.passes td,table.passes th{padding:6px 4px}
 
 <script>
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
-function fmt(v){const r=Math.round(v*10000+1e-9*Math.sign(v||1))/10000;if(Math.abs(r)<1e-9)return "0";return r.toFixed(4).replace(/0+$/,"").replace(/\.$/,"")}
+function fmt(v){const r=Math.round(v*1000+1e-9*Math.sign(v||1))/1000;if(Math.abs(r)<1e-9)return "0";return r.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")}
+function ceil3(v){return Math.ceil(v*1000-1e-9)/1000}
 function gw(v){const s=fmt(v);return s.includes(".")?s:s+"."}
 function solve(i){
  const ctrl=i.ctrl==="fanuc"?"fanuc":"haas";
@@ -81,9 +82,10 @@ function solve(i){
   if(!(md>0))throw"Max DOC must be more than 0";
   n=Math.max(1,Math.ceil(total/md-1e-9));
  }
- const doc=total/n;
- // First-to-last rough cut radial distance = (n-1) x DOC (Haas G73 I, Fanuc 2-block G73 U)
- const I=doc*(n-1);
+ // Round radial DOC UP to 0.001 mm (3 dp) so G71 never leaves a tiny extra skim pass
+ const doc=ceil3(total/n);
+ // First-to-last rough cut radial distance = (n-1) x DOC (Haas G73 I, Fanuc 2-block G73 U), rounded to 3 dp
+ const I=Math.round(doc*(n-1)*1000+1e-9)/1000;
  const pre=id?fin-u:fin+u;
  const sg=id?1:-1;
  const P=blk(i.P,"P",100),Q=blk(i.Q,"Q",200);
@@ -106,7 +108,12 @@ function solve(i){
   g73=startLine+"\nG73 P"+P+" Q"+Q+" U"+Uw+" W"+gw(w73)+" I"+Iw+" K0. D"+n+" F"+gw(F);
  }
  const passes=[];
- for(let k=1;k<=n;k++)passes.push({k,dia:k===n?pre:stock+sg*2*doc*k,cut:doc});
+ for(let k=1;k<=n;k++){
+  const prevDia=k===1?stock:stock+sg*2*doc*(k-1);
+  const dia=k===n?pre:stock+sg*2*doc*k;
+  const cut=Math.abs(dia-prevDia)/2;
+  passes.push({k,dia,cut});
+ }
  return{ctrl,id,stock,fin,u,total,n,doc,I,pre,P,Q,z0,r71,w71,w73,F,startLine,g71,g73,passes};
 }
 function blk(v,name,d){if(v==null||v==="")return d;const x=num(v);if(!(x>=1)||Math.abs(x-Math.round(x))>1e-9)throw name+" must be a whole block number";return Math.round(x)}

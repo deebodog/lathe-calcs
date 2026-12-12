@@ -66,6 +66,28 @@ r=solve({ctrl:"haas",type:"id",stock:46.3,fin:47,u:0.2,mode:"passes",n:2});
 near(r.total,0.25,"O2063 total");near(r.I,0.125,"O2063 I");
 eq(r.g73,"G0 X46.3\nZ2.\nG73 P100 Q200 U-0.2 W0. I-0.125 K0. D2 F0.25","O2063 G73");
 
+
+// 3-decimal-place round-up (no extra skim pass): 100->80, U0.4, 3 passes -> 9.8/3 = 3.2666... -> 3.267
+r=solve({ctrl:"haas",type:"od",stock:100,fin:80,u:0.4,mode:"passes",n:3});
+near(r.doc,3.267,"3-pass DOC rounded up to 3 dp");
+near(r.I,6.534,"3-pass G73 I to 3 dp");
+eq(r.g71,"G0 X100.\nZ2.\nG71 P100 Q200 U0.4 W0.1 D3.267 F0.25","Haas 3-pass G71 3dp");
+eq(r.g73,"G0 X100.\nZ2.\nG73 P100 Q200 U0.4 W0. I6.534 K0. D3 F0.25","Haas 3-pass G73 3dp");
+eq(dias(r),[93.466,86.932,80.4],"3-pass dias land cleanly on pre-finish");
+near(r.passes[2].cut,3.266,"last pass absorbs 0.001 mm, no 4th skim pass");
+r=solve({ctrl:"fanuc",type:"od",stock:100,fin:80,u:0.4,mode:"passes",n:3});
+eq(r.g71,"G0 X100.\nZ2.\nG71 U3.267 R0.5\nG71 P100 Q200 U0.4 W0.1 F0.25","Fanuc 3-pass G71 3dp");
+eq(r.g73,"G0 X100.\nZ2.\nG73 U6.534 W0. R3\nG73 P100 Q200 U0.4 W0. F0.25","Fanuc 3-pass G73 3dp");
+// Never more than 3 decimal places in any G-code number
+for(const nn of [3,6,7,9,11]){
+ for(const ctrl of ["haas","fanuc"]){
+  r=solve({ctrl,type:"od",stock:100,fin:80,u:0.4,mode:"passes",n:nn});
+  assert.ok(!/\.\d{4,}/.test(r.g71),"G71 <= 3dp "+ctrl+" "+nn);n++;
+  assert.ok(!/\.\d{4,}/.test(r.g73),"G73 <= 3dp "+ctrl+" "+nn);n++;
+  assert.ok(r.doc*nn>=r.total-1e-9,"rounded-up DOC never leaves extra skim pass "+nn);n++;
+ }
+}
+
 // Errors
 const bad=[
  {type:"od",stock:80,fin:100,u:0.4,mode:"doc",doc:2},
