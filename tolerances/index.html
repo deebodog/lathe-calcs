@@ -1,0 +1,333 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's ISO Tolerances</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#res[hidden],#diag[hidden]{display:none!important}
+.callout-wrap{margin:10px 0 12px}
+.callout-wrap input{font-size:20px;font-weight:700;letter-spacing:.4px;padding:10px 12px}
+.fit-banner{background:#EAF1FA;border-left:4px solid #003A8C;border-radius:6px;padding:10px 12px;margin:10px 0}
+.fit-banner .fit-title{font-weight:700;color:#003A8C;font-size:15px}
+.fit-banner .fit-desc{font-size:13px;color:#222;margin-top:3px;line-height:1.35}
+.cards-out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.card-out{background:#fff;border:1px solid #C8D4E3;border-radius:8px;padding:9px 10px}
+.card-out.hi{border-color:#003A8C;background:#F5F9FF}
+.card-out .k{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#556}
+.card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.chip{background:#EEF3F9;border:1px solid #B8C7DC;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;color:#003A8C;cursor:pointer}
+.chip:active{background:#DCE7F5}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>ISO Tolerances &amp; Fits</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+
+<div class="callout-wrap">
+<label>Drawing callout (case sets Bore UPPER / shaft lower)<input id="callout" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 100.00h7, 100f7, 100H7"></label>
+<div class="chips" id="chips">
+<button type="button" class="chip" data-c="100.00h7">100h7</button>
+<button type="button" class="chip" data-c="100.00f7">100f7</button>
+<button type="button" class="chip" data-c="10.00h7">10h7</button>
+<button type="button" class="chip" data-c="100.00H7">100H7</button>
+<button type="button" class="chip" data-c="120E9">120E9</button>
+</div>
+</div>
+
+<div class="g">
+<label>Feature<select id="kind"><option value="shaft">Shaft (lowercase)</option><option value="hole">Bore / Hole (UPPERCASE)</option></select></label>
+<label>Nominal size (mm)<input id="nom" type="number" inputmode="decimal" step="any"></label>
+<label>Tolerance letter<select id="let"></select></label>
+<label>IT grade<select id="grd"></select></label>
+</div>
+
+<div id="err"></div>
+
+<div id="res" hidden>
+<div class="fit-banner">
+<div class="fit-title" id="ftitle"></div>
+<div class="fit-desc" id="fdesc"></div>
+</div>
+<div class="cards-out">
+<div class="card-out hi"><div class="k">Mean (target)</div><div class="v" id="vmean"></div><div class="s" id="vmean3"></div></div>
+<div class="card-out hi"><div class="k">Plus / Minus (±)</div><div class="v" id="vpm"></div><div class="s" id="vband"></div></div>
+<div class="card-out"><div class="k">Max limit</div><div class="v" id="vmax"></div><div class="s" id="vup"></div></div>
+<div class="card-out"><div class="k">Min limit</div><div class="v" id="vmin"></div><div class="s" id="vlo"></div></div>
+</div>
+<div id="diag"><svg id="svg" viewBox="0 0 320 118" aria-label="Tolerance band"></svg></div>
+<pre id="sum"></pre>
+<button type="button" class="copy" id="copyBtn">Copy limits</button>
+</div>
+
+<div class="fm" id="fm" hidden>
+ISO 286-1 / 286-2 (0 to 500 mm). UPPERCASE = Bore / Hole, lowercase = Shaft. Exact boundary sizes use the lower range.
+</div>
+
+<script>
+// ISO 286-1:2010 standard tolerance grades IT4..IT13 (micrometres), size steps up to 500 mm
+const IT_MAX=[3,6,10,18,30,50,80,120,180,250,315,400,500];
+const IT={
+ 4:[3,4,4,5,6,7,8,10,12,14,16,18,20],
+ 5:[4,5,6,8,9,11,13,15,18,20,23,25,27],
+ 6:[6,8,9,11,13,16,19,22,25,29,32,36,40],
+ 7:[10,12,15,18,21,25,30,35,40,46,52,57,63],
+ 8:[14,18,22,27,33,39,46,54,63,72,81,89,97],
+ 9:[25,30,36,43,52,62,74,87,100,115,130,140,155],
+ 10:[40,48,58,70,84,100,120,140,160,185,210,230,250],
+ 11:[60,75,90,110,130,160,190,220,250,290,320,360,400],
+ 12:[100,120,150,180,210,250,300,350,400,460,520,570,630],
+ 13:[140,180,220,270,330,390,460,540,630,720,810,890,970]
+};
+// Delta = ITn - IT(n-1) for holes K,M,N (<=IT8) and P..Z (<=IT7), sizes > 3 mm (um)
+const DELTA={
+ 4:[0,1.5,1.5,2,2,3,3,4,4,4,4,5,5],
+ 5:[0,1,2,3,3,4,5,5,6,6,7,7,7],
+ 6:[0,3,3,3,4,5,6,7,7,9,9,11,13],
+ 7:[0,4,6,7,8,9,11,13,15,17,20,21,23],
+ 8:[0,6,7,9,12,14,16,19,23,26,29,32,34]
+};
+// Fundamental deviation sub-steps (25 rows, up to 500 mm)
+const FD_MAX=[3,6,10,14,18,24,30,40,50,65,80,100,120,140,160,180,200,225,250,280,315,355,400,450,500];
+// Shaft fundamental deviations (um): es for a..h, ei for k..z (null = not defined)
+const SHAFT_FD={
+ a:[-270,-270,-280,-290,-290,-300,-300,-310,-320,-340,-360,-380,-410,-460,-520,-580,-660,-740,-820,-920,-1050,-1200,-1350,-1500,-1650],
+ b:[-140,-140,-150,-150,-150,-160,-160,-170,-180,-190,-200,-220,-240,-260,-280,-310,-340,-380,-420,-480,-540,-600,-680,-760,-840],
+ c:[-60,-70,-80,-95,-95,-110,-110,-120,-130,-140,-150,-170,-180,-200,-210,-230,-240,-260,-280,-300,-330,-360,-400,-440,-480],
+ d:[-20,-30,-40,-50,-50,-65,-65,-80,-80,-100,-100,-120,-120,-145,-145,-145,-170,-170,-170,-190,-190,-210,-210,-230,-230],
+ e:[-14,-20,-25,-32,-32,-40,-40,-50,-50,-60,-60,-72,-72,-85,-85,-85,-100,-100,-100,-110,-110,-125,-125,-135,-135],
+ f:[-6,-10,-13,-16,-16,-20,-20,-25,-25,-30,-30,-36,-36,-43,-43,-43,-50,-50,-50,-56,-56,-62,-62,-68,-68],
+ g:[-2,-4,-5,-6,-6,-7,-7,-9,-9,-10,-10,-12,-12,-14,-14,-14,-15,-15,-15,-17,-17,-18,-18,-20,-20],
+ h:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+ k:[0,1,1,1,1,2,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,4,4,5,5],
+ m:[2,4,6,7,7,8,8,9,9,11,11,13,13,15,15,15,17,17,17,20,20,21,21,23,23],
+ n:[4,8,10,12,12,15,15,17,17,20,20,23,23,27,27,27,31,31,31,34,34,37,37,40,40],
+ p:[6,12,15,18,18,22,22,26,26,32,32,37,37,43,43,43,50,50,50,56,56,62,62,68,68],
+ r:[10,15,19,23,23,28,28,34,34,41,43,51,54,63,65,68,77,80,84,94,98,108,114,126,132],
+ s:[14,19,23,28,28,35,35,43,43,53,59,71,79,92,100,108,122,130,140,158,170,190,208,232,252],
+ t:[null,null,null,null,null,null,41,48,54,66,75,91,104,122,134,146,166,180,196,218,240,268,294,330,360],
+ u:[18,23,28,33,33,41,48,60,70,87,102,124,144,170,190,210,236,258,284,315,350,390,435,490,540],
+ v:[null,null,null,null,39,47,55,68,81,102,120,146,172,202,228,252,284,310,340,385,425,475,530,595,660],
+ x:[20,28,34,40,45,54,64,80,97,122,146,178,210,248,280,310,350,385,425,475,525,590,660,740,820],
+ y:[null,null,null,null,null,63,75,94,114,144,174,214,254,300,340,380,425,470,520,580,650,730,820,920,1000],
+ z:[26,35,42,50,60,73,88,112,136,172,210,258,310,365,415,465,520,575,640,710,790,900,1000,1100,1250]
+};
+// Shaft j (ei in um, indexed by IT_MAX)
+const SHAFT_J={
+ 5:[-2,-2,-2,-3,-4,-5,-7,-9,-11,-13,-16,-18,-20],
+ 6:[-2,-2,-2,-3,-4,-5,-7,-9,-11,-13,-16,-18,-20],
+ 7:[-4,-4,-5,-6,-8,-10,-12,-15,-18,-21,-26,-28,-32]
+};
+// Hole J (ES in um, indexed by IT_MAX)
+const HOLE_J={
+ 6:[2,5,5,6,8,10,13,16,18,22,25,29,33],
+ 7:[4,6,8,10,12,14,18,22,26,30,36,39,43],
+ 8:[6,10,12,15,20,24,28,34,41,47,55,60,66]
+};
+const LETTERS=["a","b","c","d","e","f","g","h","j","js","k","m","n","p","r","s","t","u","v","x","y","z"];
+const GRADES=[4,5,6,7,8,9,10,11,12,13];
+const FIT_INFO={
+ a:{type:"Very loose clearance",s:"Large clearance shaft — well below nominal (dirty/thermal/rough work).",h:"Large clearance bore — well above nominal."},
+ b:{type:"Very loose clearance",s:"Generous clearance shaft — well below nominal.",h:"Generous clearance bore — well above nominal."},
+ c:{type:"Loose running clearance",s:"Slack running shaft — sits well below nominal.",h:"Slack running bore — sits well above nominal."},
+ d:{type:"Free running clearance",s:"Free running shaft — below nominal, easy assembly (e.g. bearings/bushes).",h:"Free running bore — above nominal, easy assembly."},
+ e:{type:"Easy running clearance",s:"Loose running shaft — clearly below nominal for lubricated journals.",h:"Loose running bore — clearly above nominal (common for bushes/bearings)."},
+ f:{type:"Close running clearance",s:"Normal running shaft — below nominal for oil-lubricated running fits in an H7/H8 bore.",h:"Close running bore — sits above nominal."},
+ g:{type:"Precision sliding clearance",s:"Close sliding shaft — just below nominal; moves freely without noticeable play.",h:"Close sliding bore — just above nominal."},
+ h:{type:"Zero-limit clearance / locating",s:"Upper limit is exact nominal (0 / −). Standard sliding or locating shaft in an H bore.",h:"Standard hole-basis bore (0 / +). Lower limit is exact nominal — the baseline bore for most fits."},
+ j:{type:"Transition (close location)",s:"Straddles nominal — can be slight clearance or very light push fit.",h:"Straddles nominal — close locating bore, slight clearance to light push."},
+ js:{type:"Symmetrical transition (± equal)",s:"Centred exactly on nominal (±IT/2) — easy push/locating fit.",h:"Centred exactly on nominal (±IT/2) — symmetrical locating bore."},
+ k:{type:"Transition (snug / push fit)",s:"Sits at or slightly above nominal — snug locating fit, light hand/mallet press.",h:"Transition bore — sits near or slightly below nominal for a snug locating fit."},
+ m:{type:"Transition (tight location)",s:"Slightly above nominal — tight locating fit, light press with a mating H bore.",h:"Tight transition bore — sits slightly below nominal."},
+ n:{type:"Tight transition / light press",s:"Above nominal — mostly light interference with an H7 bore.",h:"Tight transition / light press bore — below nominal."},
+ p:{type:"Light press / interference fit",s:"Above nominal — light drive/press fit in an H7 bore.",h:"Light press / interference bore — below nominal."},
+ r:{type:"Medium press / drive fit",s:"Well above nominal — medium drive/press fit in an H7 bore.",h:"Medium press / drive bore — well below nominal."},
+ s:{type:"Heavy press fit",s:"Heavy interference shaft — permanent press/shrink fit.",h:"Heavy interference bore — permanent press/shrink fit."},
+ t:{type:"Heavy shrink / force fit",s:"High interference shaft — shrink or heavy force fit.",h:"High interference bore — shrink or heavy force fit."},
+ u:{type:"Force / shrink fit",s:"Very heavy interference shaft — shrink fit.",h:"Very heavy interference bore — shrink fit."},
+ v:{type:"Extra heavy shrink fit",s:"Extreme interference shaft — shrink fit.",h:"Extreme interference bore — shrink fit."},
+ x:{type:"Extra heavy shrink fit",s:"Extreme interference shaft — shrink fit.",h:"Extreme interference bore — shrink fit."},
+ y:{type:"Extra heavy shrink fit",s:"Extreme interference shaft — shrink fit.",h:"Extreme interference bore — shrink fit."},
+ z:{type:"Maximum shrink fit",s:"Maximum interference shaft — shrink fit.",h:"Maximum interference bore — shrink fit."}
+};
+
+function stepIdx(arr,d){for(let i=0;i<arr.length;i++)if(d<=arr[i])return i;return -1}
+function fmt(v,dp){
+ const p=Math.pow(10,dp),r=Math.round(v*p+1e-9*Math.sign(v||1))/p;
+ return r.toFixed(dp);
+}
+function fmtClean(v){
+ const r=Math.round(v*10000+1e-9*Math.sign(v||1))/10000;
+ if(Math.abs(r)<1e-9)return "0";
+ let s=r.toFixed(4);
+ if(s.endsWith("0"))s=s.slice(0,-1);
+ return s;
+}
+function fmtSigned(v){
+ const r=Math.round(v*10000+1e-9*Math.sign(v||1))/10000;
+ if(Math.abs(r)<1e-9)return "0";
+ return (r>0?"+":"")+fmtClean(r);
+}
+function parseCallout(raw){
+ const s=String(raw||"").trim().replace(/,/g,".");
+ const m=/^(\d+(?:\.\d+)?)\s*([A-Za-z]{1,2})\s*(\d{1,2})$/.exec(s);
+ if(!m)return null;
+ const nom=parseFloat(m[1]),rawLet=m[2],grd=parseInt(m[3],10);
+ const isUpper=rawLet===rawLet.toUpperCase();
+ const isLower=rawLet===rawLet.toLowerCase();
+ if(!isUpper&&!isLower)return null;
+ const kind=isUpper?"hole":"shaft";
+ const letLow=rawLet.toLowerCase();
+ if(!LETTERS.includes(letLow))return null;
+ return {kind,nom,letter:letLow,grade:grd};
+}
+function solve(inp){
+ const kind=inp.kind==="hole"?"hole":"shaft";
+ const nom=typeof inp.nom==="number"?inp.nom:parseFloat(String(inp.nom||"").trim());
+ const letter=String(inp.letter||"").trim().toLowerCase();
+ const grade=typeof inp.grade==="number"?inp.grade:parseInt(String(inp.grade||"").trim(),10);
+ if(!(nom>0&&nom<=500))throw"Nominal size must be between 0 and 500 mm";
+ if(!LETTERS.includes(letter))throw"Unsupported tolerance letter";
+ if(!IT[grade])throw"IT grade must be between 4 and 13";
+ const ti=stepIdx(IT_MAX,nom),fi=stepIdx(FD_MAX,nom);
+ const itUm=IT[grade][ti];
+ if((letter==="a"||letter==="b")&&nom<=1)throw"Class "+ (kind==="hole"?letter.toUpperCase():letter)+grade+" is not defined for sizes ≤ 1 mm";
+ let upUm,loUm; // in micrometres
+ if(letter==="js"){
+  upUm=itUm/2;loUm=-itUm/2;
+ }else if(kind==="shaft"){
+  if(letter==="j"){
+   if(!SHAFT_J[grade])throw"Shaft class j is only defined for grades 5, 6 and 7";
+   loUm=SHAFT_J[grade][ti];upUm=loUm+itUm;
+  }else if("abcdefgh".includes(letter)){
+   upUm=SHAFT_FD[letter][fi];
+   if(upUm===null)throw"Class "+letter+grade+" is not defined for this size";
+   loUm=upUm-itUm;
+  }else{
+   let fd=SHAFT_FD[letter][fi];
+   if(fd===null)throw"Class "+letter+grade+" is not defined for this size";
+   if(letter==="k"&&(grade<4||grade>7))fd=0;
+   loUm=fd;upUm=loUm+itUm;
+  }
+ }else{
+  if(letter==="j"){
+   if(!HOLE_J[grade])throw"Hole class J is only defined for grades 6, 7 and 8";
+   upUm=HOLE_J[grade][ti];loUm=upUm-itUm;
+  }else if("abcdefgh".includes(letter)){
+   const sfd=SHAFT_FD[letter][fi];
+   if(sfd===null)throw"Class "+letter.toUpperCase()+grade+" is not defined for this size";
+   loUm=-sfd;upUm=loUm+itUm;
+  }else{
+   const sfd=SHAFT_FD[letter][fi];
+   if(sfd===null)throw"Class "+letter.toUpperCase()+grade+" is not defined for this size";
+   if(letter==="k"&&grade>8&&nom>3)throw"Hole class K above IT8 is not defined above 3 mm";
+   if(letter==="n"&&grade>8&&nom>3){
+    upUm=0;
+   }else if(letter==="m"&&grade===6&&nom>250&&nom<=315){
+    upUm=-9; // ISO 286-1 Table 2 note b
+   }else{
+    let es=-sfd;
+    const useDelta=(("kmn".includes(letter)&&grade<=8)||("prstuvxyz".includes(letter)&&grade<=7));
+    if(useDelta&&nom>3&&DELTA[grade])es+=DELTA[grade][ti];
+    upUm=es;
+   }
+   loUm=upUm-itUm;
+  }
+ }
+ const up=upUm/1000,lo=loUm/1000;
+ const max=nom+up,min=nom+lo,mean=(max+min)/2,pm=(max-min)/2,band=max-min;
+ const dispLet=kind==="hole"?letter.toUpperCase():letter;
+ const code=dispLet+grade;
+ const info=FIT_INFO[letter];
+ const fitType=info.type;
+ const fitDesc=kind==="hole"?info.h:info.s;
+ const summary=fmtClean(nom)+" "+code+" ("+(kind==="hole"?"Bore":"Shaft")+"): "+fmtClean(min)+" to "+fmtClean(max)+" mm | Mean "+fmtClean(mean)+" ±"+fmtClean(pm)+" ("+fmtSigned(up)+" / "+fmtSigned(lo)+")";
+ return {kind,nom,letter,dispLet,grade,code,itUm,upUm,loUm,up,lo,max,min,mean,pm,band,fitType,fitDesc,summary};
+}
+if(typeof module!=="undefined")module.exports={solve,parseCallout,fmtClean,fmtSigned};
+
+if(typeof document!=="undefined"){
+ const $=id=>document.getElementById(id);
+ function fillSelects(){
+  const kind=$("kind").value,curLet=($("let").value||"h").toLowerCase();
+  $("let").innerHTML=LETTERS.map(l=>{const d=kind==="hole"?l.toUpperCase():l;return '<option value="'+l+'"'+(l===curLet?' selected':'')+'>'+d+'</option>'}).join("");
+  if(!$("grd").options.length)$("grd").innerHTML=GRADES.map(g=>'<option value="'+g+'"'+(g===7?' selected':'')+'>IT'+g+'</option>').join("");
+ }
+ function draw(r){
+  const s=$("svg");
+  if(!r){s.innerHTML="";$("diag").hidden=true;return}
+  $("diag").hidden=false;
+  const minD=Math.min(0,r.loUm),maxD=Math.max(0,r.upUm);
+  const span=Math.max(maxD-minD,10),pad=span*0.25;
+  const loA=minD-pad,hiA=maxD+pad;
+  const X=u=>24+(u-loA)/(hiA-loA)*272;
+  const x0=X(0),xLo=X(r.loUm),xHi=X(r.upUm),xM=X((r.loUm+r.upUm)/2);
+  const col=r.kind==="hole"?"#003A8C":"#B23A1C",fill=r.kind==="hole"?"#CFE0F5":"#F9D6CE";
+  let h='<rect x="0" y="0" width="320" height="118" fill="#FAFBFD" rx="6"/>';
+  // axis line
+  h+='<line x1="20" y1="62" x2="300" y2="62" stroke="#BCC7D4" stroke-width="1"/>';
+  // nominal zero line
+  h+='<line x1="'+x0.toFixed(1)+'" y1="18" x2="'+x0.toFixed(1)+'" y2="96" stroke="#444" stroke-width="1.4" stroke-dasharray="4 3"/>';
+  h+='<text x="'+x0.toFixed(1)+'" y="14" font-size="10" font-family="system-ui,sans-serif" fill="#444" text-anchor="middle">Nominal '+fmtClean(r.nom)+'</text>';
+  // tolerance band box
+  const bw=Math.max(xHi-xLo,6),bx=xHi-xLo<6?xM-3:xLo;
+  h+='<rect x="'+bx.toFixed(1)+'" y="40" width="'+bw.toFixed(1)+'" height="44" fill="'+fill+'" stroke="'+col+'" stroke-width="1.8" rx="3"/>';
+  // mean tick
+  h+='<line x1="'+xM.toFixed(1)+'" y1="36" x2="'+xM.toFixed(1)+'" y2="88" stroke="'+col+'" stroke-width="1.8"/>';
+  // labels
+  const clamp=x=>Math.max(36,Math.min(284,x));
+  h+='<text x="'+clamp(xM).toFixed(1)+'" y="32" font-size="11" font-weight="700" font-family="ui-monospace,monospace" fill="'+col+'" text-anchor="middle">Mean '+fmtClean(r.mean)+'</text>';
+  if(xHi-xLo>=78){
+   h+='<text x="'+clamp(xLo).toFixed(1)+'" y="106" font-size="10" font-family="ui-monospace,monospace" fill="#222" text-anchor="middle">'+fmtClean(r.min)+'</text>';
+   h+='<text x="'+clamp(xHi).toFixed(1)+'" y="106" font-size="10" font-family="ui-monospace,monospace" fill="#222" text-anchor="middle">'+fmtClean(r.max)+'</text>';
+  }else{
+   h+='<text x="'+clamp(xM).toFixed(1)+'" y="106" font-size="10" font-family="ui-monospace,monospace" fill="#222" text-anchor="middle">'+fmtClean(r.min)+' … '+fmtClean(r.max)+'</text>';
+  }
+  s.innerHTML=h;
+ }
+ function syncCallout(){
+  const nom=$("nom").value.trim(),l=$("let").value,g=$("grd").value,k=$("kind").value;
+  if(nom&&l&&g)$("callout").value=nom+(k==="hole"?l.toUpperCase():l)+g;
+ }
+ function calc(fromCallout){
+  $("err").textContent="";
+  if(fromCallout){
+   const raw=$("callout").value.trim();
+   if(!raw){$("res").hidden=true;$("fm").hidden=true;draw(null);return}
+   const p=parseCallout(raw);
+   if(!p){$("err").textContent="Type size + letter + grade, e.g. 100h7, 100f7, 100H7 (UPPERCASE = Bore, lowercase = Shaft)";$("res").hidden=true;$("fm").hidden=true;draw(null);return}
+   $("kind").value=p.kind;fillSelects();$("nom").value=p.nom;$("let").value=p.letter;$("grd").value=String(p.grade);
+  }
+  try{
+   const r=solve({kind:$("kind").value,nom:$("nom").value,letter:$("let").value,grade:$("grd").value});
+   $("ftitle").textContent=fmtClean(r.nom)+" "+r.code+" — "+(r.kind==="hole"?"Bore / Hole":"Shaft")+" · "+r.fitType;
+   $("fdesc").textContent=r.fitDesc;
+   $("vmean").textContent=fmtClean(r.mean);
+   $("vmean3").textContent="3 dp: "+fmt(r.mean,3);
+   $("vpm").textContent="±"+fmtClean(r.pm);
+   $("vband").textContent="band "+fmtClean(r.band)+" (IT"+r.grade+")";
+   $("vmax").textContent=fmtClean(r.max);
+   $("vup").textContent=(r.kind==="hole"?"ES ":"es ")+fmtSigned(r.up);
+   $("vmin").textContent=fmtClean(r.min);
+   $("vlo").textContent=(r.kind==="hole"?"EI ":"ei ")+fmtSigned(r.lo);
+   $("sum").textContent=r.summary;
+   $("res").hidden=false;$("fm").hidden=false;draw(r);
+   try{localStorage.setItem("isotol",JSON.stringify({callout:$("callout").value}))}catch(e){}
+  }catch(e){
+   $("err").textContent=String(e);$("res").hidden=true;$("fm").hidden=true;draw(null);
+  }
+ }
+ $("callout").oninput=()=>calc(true);
+ $("kind").onchange=()=>{fillSelects();syncCallout();calc(false)};
+ $("nom").oninput=()=>{syncCallout();calc(false)};
+ $("let").onchange=()=>{syncCallout();calc(false)};
+ $("grd").onchange=()=>{syncCallout();calc(false)};
+ $("chips").querySelectorAll(".chip").forEach(b=>{b.onclick=()=>{$("callout").value=b.dataset.c;calc(true)}});
+ $("copyBtn").onclick=()=>{
+  const txt=$("sum").textContent,b=$("copyBtn"),old=b.textContent;
+  const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>{done()});
+  else done();
+ };
+ fillSelects();
+ let init="100.00h7";
+ try{const s=JSON.parse(localStorage.getItem("isotol")||"null");if(s&&s.callout)init=s.callout}catch(e){}
+ $("callout").value=init;calc(true);
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
