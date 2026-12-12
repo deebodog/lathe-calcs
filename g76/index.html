@@ -274,8 +274,7 @@ function applyPreset(){
   $("punit").value=p.punit;
   $("pitch").value=p.pitch;
   if(!$("len").value)$("len").value=p.form==="47.5"?10:20;
-  // Auto-reduce X clearance for small internal threads so startX stays > 0
-  if($("side").value==="id"&&p.major<=10)$("xclear").value=p.major<=6?0.5:1;
+  syncAutoXclear();
   calc();
 }
 function calc(){
@@ -315,18 +314,34 @@ function calc(){
   }
   save();
 }
+let xclearManual=false;
+function syncAutoXclear(){
+  if(xclearManual)return;
+  const mj=num($("major").value);
+  if($("side").value==="id"&&isFinite(mj)&&mj>0&&mj<=10){
+    $("xclear").value=mj<=6?"0.5":"1";
+  }else{
+    $("xclear").value="5";
+  }
+}
+$("xclear").addEventListener("input",()=>{xclearManual=true;calc()});
+$("xclear").addEventListener("change",()=>{xclearManual=true;calc()});
 $("preset").addEventListener("change",applyPreset);
-["form","major","punit","pitch"].forEach(k=>{
+["form","punit","pitch"].forEach(k=>{
   $(k).addEventListener("input",()=>{$("preset").value="";calc()});
   $(k).addEventListener("change",()=>{$("preset").value="";calc()});
 });
-$("side").addEventListener("change",()=>{const mj=num($("major").value);if($("side").value==="id"&&mj<=10&&num($("xclear").value)===5)$("xclear").value=mj<=6?"0.5":"1";calc()});
-["ctrl","len","passes","zmode","lead","xclear","spring","chamf","rfin","mindoc"].forEach(k=>{
+["input","change"].forEach(ev=>{
+  $("major").addEventListener(ev,()=>{$("preset").value="";syncAutoXclear();calc()});
+});
+$("side").addEventListener("change",()=>{syncAutoXclear();calc()});
+["ctrl","len","passes","zmode","lead","spring","chamf","rfin","mindoc"].forEach(k=>{
   $(k).addEventListener("input",calc);
   $(k).addEventListener("change",calc);
 });
 $("c76").addEventListener("click",()=>copyText($("g76").textContent,$("c76")));
 $("clr").addEventListener("click",()=>{
+  xclearManual=false;
   ["preset","major","pitch","len"].forEach(k=>$(k).value="");
   $("passes").value="18";$("lead").value="5";$("xclear").value="5";
   $("spring").value="3";$("chamf").value="0";$("rfin").value="0.05";$("mindoc").value="0.1";
