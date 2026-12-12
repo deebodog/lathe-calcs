@@ -10,44 +10,44 @@ const dias=r=>r.passes.map(p=>Math.round(p.dia*1e6)/1e6);
 let r=solve({ctrl:"haas",type:"od",stock:100,fin:80,u:0.4,mode:"doc",doc:2});
 near(r.total,9.8,"OD total radial");eq(r.n,5,"OD passes");near(r.doc,1.96,"OD doc");
 near(r.I,7.84,"OD G73 I = first-to-last = (n-1)*doc");near(r.pre,80.4,"OD pre-finish");
-eq(r.g71,"G0 X100. Z2.\nG71 P100 Q200 U0.4 W0.1 D1.96 F0.25","Haas OD G71");
-eq(r.g73,"G0 X100. Z2.\nG73 P100 Q200 U0.4 W0. I7.84 K0. D5 F0.25","Haas OD G73");
+eq(r.g71,"G0 X100.\nZ2.\nG71 P100 Q200 U0.4 W0.1 D1.96 F0.25","Haas OD G71");
+eq(r.g73,"G0 X100.\nZ2.\nG73 P100 Q200 U0.4 W0. I7.84 K0. D5 F0.25","Haas OD G73");
 eq(dias(r),[96.08,92.16,88.24,84.32,80.4],"OD pass dias");
 
 // Fanuc 2-block OD, Max DOC 2
 r=solve({ctrl:"fanuc",type:"od",stock:100,fin:80,u:0.4,mode:"doc",doc:2});
-eq(r.g71,"G0 X100. Z2.\nG71 U1.96 R0.5\nG71 P100 Q200 U0.4 W0.1 F0.25","Fanuc OD G71");
-eq(r.g73,"G0 X100. Z2.\nG73 U7.84 W0. R5\nG73 P100 Q200 U0.4 W0. F0.25","Fanuc OD G73");
+eq(r.g71,"G0 X100.\nZ2.\nG71 U1.96 R0.5\nG71 P100 Q200 U0.4 W0.1 F0.25","Fanuc OD G71");
+eq(r.g73,"G0 X100.\nZ2.\nG73 U7.84 W0. R5\nG73 P100 Q200 U0.4 W0. F0.25","Fanuc OD G73");
 
 // Fanuc 2-block ID, Max DOC 2
 r=solve({ctrl:"fanuc",type:"id",stock:50,fin:70,u:0.4,mode:"doc",doc:2});
-eq(r.g71,"G0 X50. Z2.\nG71 U1.96 R0.5\nG71 P100 Q200 U-0.4 W0.1 F0.25","Fanuc ID G71");
-eq(r.g73,"G0 X50. Z2.\nG73 U-7.84 W0. R5\nG73 P100 Q200 U-0.4 W0. F0.25","Fanuc ID G73");
+eq(r.g71,"G0 X50.\nZ2.\nG71 U1.96 R0.5\nG71 P100 Q200 U-0.4 W0.1 F0.25","Fanuc ID G71");
+eq(r.g73,"G0 X50.\nZ2.\nG73 U-7.84 W0. R5\nG73 P100 Q200 U-0.4 W0. F0.25","Fanuc ID G73");
 
 // Haas OD, pass-count mode 4: 9.8/4 = 2.45
 r=solve({ctrl:"haas",type:"od",stock:"100",fin:"80",u:"0.4",mode:"passes",n:"4"});
 eq(r.n,4,"OD n=4");near(r.doc,2.45,"OD doc n=4");near(r.I,7.35,"OD I n=4");
-eq(r.g71,"G0 X100. Z2.\nG71 P100 Q200 U0.4 W0.1 D2.45 F0.25","Haas OD G71 n=4");
-eq(r.g73,"G0 X100. Z2.\nG73 P100 Q200 U0.4 W0. I7.35 K0. D4 F0.25","Haas OD G73 n=4");
+eq(r.g71,"G0 X100.\nZ2.\nG71 P100 Q200 U0.4 W0.1 D2.45 F0.25","Haas OD G71 n=4");
+eq(r.g73,"G0 X100.\nZ2.\nG73 P100 Q200 U0.4 W0. I7.35 K0. D4 F0.25","Haas OD G73 n=4");
 eq(dias(r),[95.1,90.2,85.3,80.4],"OD pass dias n=4");
 
 // Haas ID, Max DOC 2
 r=solve({ctrl:"haas",type:"id",stock:50,fin:70,u:0.4,mode:"doc",doc:2});
 near(r.total,9.8,"ID total");eq(r.n,5,"ID passes");near(r.pre,69.6,"ID pre-finish");
-eq(r.g71,"G0 X50. Z2.\nG71 P100 Q200 U-0.4 W0.1 D1.96 F0.25","Haas ID G71");
-eq(r.g73,"G0 X50. Z2.\nG73 P100 Q200 U-0.4 W0. I-7.84 K0. D5 F0.25","Haas ID G73");
+eq(r.g71,"G0 X50.\nZ2.\nG71 P100 Q200 U-0.4 W0.1 D1.96 F0.25","Haas ID G71");
+eq(r.g73,"G0 X50.\nZ2.\nG73 P100 Q200 U-0.4 W0. I-7.84 K0. D5 F0.25","Haas ID G73");
 eq(dias(r),[53.92,57.84,61.76,65.68,69.6],"ID pass dias");
 
 // 1 pass: I0 / U0
 r=solve({ctrl:"haas",type:"od",stock:82,fin:80,u:0.4,mode:"doc",doc:2});
-eq(r.n,1,"1 pass");eq(r.g73,"G0 X82. Z2.\nG73 P100 Q200 U0.4 W0. I0. K0. D1 F0.25","Haas 1 pass G73");
+eq(r.n,1,"1 pass");eq(r.g73,"G0 X82.\nZ2.\nG73 P100 Q200 U0.4 W0. I0. K0. D1 F0.25","Haas 1 pass G73");
 r=solve({ctrl:"fanuc",type:"od",stock:82,fin:80,u:0.4,mode:"doc",doc:2});
-eq(r.g73,"G0 X82. Z2.\nG73 U0. W0. R1\nG73 P100 Q200 U0.4 W0. F0.25","Fanuc 1 pass G73");
+eq(r.g73,"G0 X82.\nZ2.\nG73 U0. W0. R1\nG73 P100 Q200 U0.4 W0. F0.25","Fanuc 1 pass G73");
 
 // Custom cycle fields (including z0 and r71)
 r=solve({ctrl:"fanuc",type:"od",stock:102,fin:80,u:0.4,mode:"doc",doc:2,P:10,Q:60,z0:3,r71:1,w71:0.05,w73:0.02,F:0.3});
-eq(r.g71,"G0 X102. Z3.\nG71 U1.8 R1.\nG71 P10 Q60 U0.4 W0.05 F0.3","Fanuc custom G71");
-eq(r.g73,"G0 X102. Z3.\nG73 U9. W0. R6\nG73 P10 Q60 U0.4 W0.02 F0.3","Fanuc custom G73");
+eq(r.g71,"G0 X102.\nZ3.\nG71 U1.8 R1.\nG71 P10 Q60 U0.4 W0.05 F0.3","Fanuc custom G71");
+eq(r.g73,"G0 X102.\nZ3.\nG73 U9. W0. R6\nG73 P10 Q60 U0.4 W0.02 F0.3","Fanuc custom G73");
 
 // Whole-number pass count on both Haas G73 D and Fanuc G73 R (NO decimal point)
 for(const nn of [1,2,3,7,12,30]){
@@ -64,7 +64,7 @@ for(const nn of [1,2,3,7,12,30]){
 // Adam's Haas O2063 bore example
 r=solve({ctrl:"haas",type:"id",stock:46.3,fin:47,u:0.2,mode:"passes",n:2});
 near(r.total,0.25,"O2063 total");near(r.I,0.125,"O2063 I");
-eq(r.g73,"G0 X46.3 Z2.\nG73 P100 Q200 U-0.2 W0. I-0.125 K0. D2 F0.25","O2063 G73");
+eq(r.g73,"G0 X46.3\nZ2.\nG73 P100 Q200 U-0.2 W0. I-0.125 K0. D2 F0.25","O2063 G73");
 
 // Errors
 const bad=[

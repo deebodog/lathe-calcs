@@ -96,7 +96,7 @@ function solve(i){
  if(!(F>0))throw"Feed F must be more than 0";
  const Uw=(u===0?"":(id?"-":""))+gw(u);
  const Iw=(I<5e-5?"":(id?"-":""))+gw(I);
- const startLine="G0 X"+gw(stock)+" Z"+gw(z0);
+ const startLine="G0 X"+gw(stock)+"\nZ"+gw(z0);
  let g71,g73;
  if(ctrl==="fanuc"){
   g71=startLine+"\nG71 U"+gw(doc)+" R"+gw(r71)+"\nG71 P"+P+" Q"+Q+" U"+Uw+" W"+gw(w71)+" F"+gw(F);
