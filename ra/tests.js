@@ -1,16 +1,22 @@
 const fs=require("fs"),assert=require("assert");
 const src=fs.readFileSync(__dirname+"/index.html","utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
-const m={exports:{}};new Function("module",src)(m);const {solve}=m.exports;
+const m={exports:{}};new Function("module",src)(m);const {solve,MATERIALS}=m.exports;
 let n=0;
 const eq=(a,b,msg)=>{assert.deepStrictEqual(a,b,msg);n++};
 const near=(a,b,tol,msg)=>{assert.ok(Math.abs(a-b)<tol,`${msg}: got ${a}, want ${b}`);n++};
+
+// Check all requested materials exist
+for(const id of ["inconel","ss316","mild","brass","pb","toughmet","delrin","nylon","ti","nimonic","alu","waspaloy"]){
+ const mat=MATERIALS.find(x=>x.id===id);
+ assert.ok(mat&&mat.rgh>0&&mat.fin>mat.rgh,"material "+id);n++;
+}
 
 // Waspaloy example: Ø105, Vc 40, clamp 1800, r 0.8, Target Ra 1.6
 let r=solve({dia:105,vc:40,clamp:1800,ccode:"G50",r:0.8,mode:"ra2f",ra:1.6});
 near(r.actualRpm,121.26,0.1,"RPM at Ø105 Vc40");
 eq(r.clamped,false,"not clamped");
 near(r.fTheo,0.20238,0.001,"theo F for Ra 1.6 r0.8");
-near(r.fShop,0.172,1e-9,"safe shop F 85% floored to 3dp");
+near(r.fShop,0.151,1e-9,"safe shop F 75% floored to 3dp");
 near(r.rtUm,6.4,1e-9,"Rt = 4*Ra");
 
 // Feed -> Ra: F0.14 on r0.8 -> Ra = 0.0196 / 25.6 * 1000 = 0.765625 um

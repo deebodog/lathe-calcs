@@ -16,21 +16,14 @@
 .line .lbl{font-family:var(--font,system-ui,sans-serif);font-size:12px;font-weight:700;color:#445;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
 #res .line pre{font-size:.95em;white-space:pre-wrap;overflow-wrap:normal;word-break:normal}
 .line button.copy{width:auto;min-width:130px;padding:10px 18px}
-.lbl-sm{font-size:12px;font-weight:600;color:#445;margin:8px 0 2px}
+.mat-note{font-size:12px;color:#445;margin:-2px 0 8px}
 </style>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
 <header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Speeds, Feeds &amp; Ra</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
 
-<div class="lbl-sm">Quick Vc presets (carbide m/min)</div>
-<div class="chips" id="matChips">
-<button type="button" class="chip" data-vc="200">Steel 200</button>
-<button type="button" class="chip" data-vc="120">316 SS 120</button>
-<button type="button" class="chip" data-vc="180">Bronze 180</button>
-<button type="button" class="chip" data-vc="350">Alu 350</button>
-<button type="button" class="chip" data-vc="35">Waspaloy 35</button>
-</div>
-
 <div class="g">
+<label>Material<select id="mat"></select></label>
+<label>Cut<select id="op"><option value="fin">Finishing</option><option value="rgh">Roughing</option></select></label>
 <label>Diameter Ø (mm)<input id="dia" type="number" inputmode="decimal" step="any"></label>
 <label>Speed Vc (m/min)<input id="vc" type="number" inputmode="decimal" step="any"></label>
 <label>Clamp (RPM)<input id="clamp" type="number" inputmode="numeric" step="1"></label>
@@ -40,6 +33,8 @@
 <label id="raL" class="f">Target Ra (µm)<input id="ra" type="number" inputmode="decimal" step="any"></label>
 <label id="fL" class="f" hidden>Feed F (mm/rev)<input id="f" type="number" inputmode="decimal" step="any"></label>
 </div>
+
+<div class="mat-note" id="matNote"></div>
 
 <div class="chips" id="nrChips">
 <button type="button" class="chip" data-r="0.4">r 0.4</button>
@@ -64,6 +59,24 @@
 </div>
 
 <script>
+const MATERIALS=[
+ {id:"custom",name:"Custom Vc",rgh:null,fin:null,note:""},
+ {id:"mild",name:"Mild Steel",rgh:180,fin:230,note:"Carbide guide: 180 rough / 230 finish m/min"},
+ {id:"alloy",name:"Alloy Steel (EN24T)",rgh:130,fin:170,note:"Carbide guide: 130 rough / 170 finish m/min"},
+ {id:"ss304",name:"Stainless 304",rgh:110,fin:140,note:"Carbide guide: 110 rough / 140 finish m/min"},
+ {id:"ss316",name:"Stainless 316 / A4",rgh:100,fin:130,note:"Carbide guide: 100 rough / 130 finish m/min"},
+ {id:"brass",name:"Brass",rgh:250,fin:320,note:"Carbide guide: 250 rough / 320 finish m/min"},
+ {id:"pb",name:"Phos Bronze",rgh:160,fin:210,note:"Carbide guide: 160 rough / 210 finish m/min"},
+ {id:"toughmet",name:"ToughMet",rgh:90,fin:120,note:"Cu-Ni-Sn spinodal bronze: 90 rough / 120 finish m/min"},
+ {id:"alu",name:"Aluminium",rgh:300,fin:400,note:"Sharp positive carbide: 300 rough / 400 finish m/min"},
+ {id:"ti",name:"Titanium",rgh:45,fin:60,note:"Sharp carbide + flood coolant: 45 rough / 60 finish m/min"},
+ {id:"inconel",name:"Inconel",rgh:30,fin:40,note:"Superalloy carbide guide: 30 rough / 40 finish m/min"},
+ {id:"nimonic",name:"Nimonic",rgh:25,fin:35,note:"Superalloy carbide guide: 25 rough / 35 finish m/min"},
+ {id:"waspaloy",name:"Waspaloy",rgh:28,fin:38,note:"Superalloy carbide guide: 28 rough / 38 finish m/min"},
+ {id:"delrin",name:"Delrin (Acetal)",rgh:250,fin:320,note:"Sharp positive insert: 250 rough / 320 finish m/min"},
+ {id:"nylon",name:"Nylon",rgh:200,fin:260,note:"Sharp positive insert: 200 rough / 260 finish m/min"},
+ {id:"peek",name:"PEEK",rgh:180,fin:240,note:"Sharp positive insert: 180 rough / 240 finish m/min"}
+];
 function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
 function fmt(v,dp=3){const p=Math.pow(10,dp),r=Math.round(v*p+1e-9*Math.sign(v||1))/p;if(Math.abs(r)<1e-9)return "0";return r.toFixed(dp).replace(/0+$/,"").replace(/\.$/,"")}
 function solve(i){
@@ -85,8 +98,8 @@ function solve(i){
   if(!(raTarget>0))throw"Enter target Ra > 0";
   // Standard turning cusp formula: Ra(um) = f^2 / (32 * r) * 1000  =>  f = sqrt(32 * r * Ra / 1000)
   fTheo=Math.sqrt((32*r*raTarget)/1000);
-  // Safe shop-floor feed ~85% of theoretical, rounded down to 0.001 mm/rev
-  fShop=Math.floor(fTheo*0.85*1000+1e-9)/1000;
+  // Safe shop-floor feed ~75% of theoretical, rounded down to 0.001 mm/rev
+  fShop=Math.floor(fTheo*0.75*1000+1e-9)/1000;
   fUsed=fShop;
   raUm=raTarget;
   rtUm=4*raTarget;
@@ -106,16 +119,26 @@ function solve(i){
  lines.push("(F"+fmt(fUsed,3)+" | "+Math.round(actualRpm)+" RPM at Ø"+fmt(dia,3)+")");
  return{dia,vc,clamp,ccode,r,mode,calcRpm,clamped,actualRpm,actualVc,clampDia,fTheo,fShop,fUsed,raUm,rtUm,vf,code:lines.join("\n")};
 }
-if(typeof module!=="undefined")module.exports={solve,fmt};
+if(typeof module!=="undefined")module.exports={solve,fmt,MATERIALS};
 else{
 const $=id=>document.getElementById(id);
-const KEYS=["dia","vc","clamp","ccode","r","mode","ra","f"];
+const KEYS=["mat","op","dia","vc","clamp","ccode","r","mode","ra","f"];
+$("mat").innerHTML=MATERIALS.map(m=>'<option value="'+m.id+'">'+m.name+'</option>').join("");
 function copyText(t,b){const old=b.textContent;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb())}else fb();
  function fb(){const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(a);done()}}
 function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("racalc",JSON.stringify(o))}catch(e){}}
 function modeUI(){const m=$("mode").value==="f2ra";$("raL").hidden=m;$("fL").hidden=!m}
-function calc(){$("err").textContent="";modeUI();
+function applyMat(){
+ const m=MATERIALS.find(x=>x.id===$("mat").value);
+ if(m&&m.id!=="custom"){$("vc").value=String($("op").value==="rgh"?m.rgh:m.fin)}
+ updateNote();
+}
+function updateNote(){
+ const m=MATERIALS.find(x=>x.id===$("mat").value);
+ $("matNote").textContent=(m&&m.note)?m.note:"";
+}
+function calc(){$("err").textContent="";modeUI();updateNote();
  const inp={};KEYS.forEach(k=>inp[k]=$(k).value);
  try{const r=solve(inp);
   $("vrpm").textContent=Math.round(r.actualRpm)+" RPM";
@@ -126,7 +149,7 @@ function calc(){$("err").textContent="";modeUI();
   if(r.mode==="ra2f"){
    $("kMain").textContent="Safe shop feed";
    $("vmain").textContent="F"+fmt(r.fShop,3);
-   $("vmains").textContent="85% of theo (for Ra "+fmt(r.raUm,2)+")";
+   $("vmains").textContent="75% of theo (for Ra "+fmt(r.raUm,2)+")";
    $("kSub").textContent="Theoretical max F";
    $("vsub").textContent="F"+fmt(r.fTheo,3);
    $("vsubs").textContent="Rt "+fmt(r.rtUm,2)+" µm · r"+fmt(r.r,2);
@@ -143,10 +166,12 @@ function calc(){$("err").textContent="";modeUI();
   $("code").textContent=r.code;
   $("res").hidden=false;save();
  }catch(e){$("err").textContent=String(e);$("res").hidden=true}}
-function defaults(){$("dia").value="105";$("vc").value="40";$("clamp").value="1800";$("ccode").value="G50";$("r").value="0.8";$("mode").value="ra2f";$("ra").value="1.6";$("f").value="0.14"}
+function defaults(){$("mat").value="waspaloy";$("op").value="fin";$("dia").value="105";$("vc").value="38";$("clamp").value="1800";$("ccode").value="G50";$("r").value="0.8";$("mode").value="ra2f";$("ra").value="1.6";$("f").value="0.14"}
 $("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");defaults();try{localStorage.removeItem("racalc")}catch(e){}calc()};
-KEYS.forEach(k=>{$(k).oninput=calc;$(k).onchange=calc});
-$("matChips").querySelectorAll(".chip").forEach(b=>{b.onclick=()=>{$("vc").value=b.dataset.vc;calc()}});
+$("mat").onchange=()=>{applyMat();calc()};
+$("op").onchange=()=>{applyMat();calc()};
+$("vc").oninput=()=>{$("mat").value="custom";calc()};
+["dia","clamp","ccode","r","mode","ra","f"].forEach(k=>{$(k).oninput=calc;$(k).onchange=calc});
 $("nrChips").querySelectorAll(".chip").forEach(b=>{b.onclick=()=>{if(b.dataset.r)$("r").value=b.dataset.r;if(b.dataset.ra){$("mode").value="ra2f";$("ra").value=b.dataset.ra}calc()}});
 $("cp").onclick=()=>copyText($("code").textContent,$("cp"));
 defaults();
