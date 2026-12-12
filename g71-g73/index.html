@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Equal-Pass G71 / G73</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#res[hidden]{display:none!important}
+.cards-out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.card-out{background:#fff;border:1px solid #C8D4E3;border-radius:8px;padding:9px 10px;min-width:0}
+.card-out.hi{border-color:#003A8C;background:#F5F9FF}
+.card-out .k{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#556}
+.card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px;overflow-wrap:anywhere}
+.card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.cyc{margin:8px 0 0}
+.cyc summary{font-size:.9em;font-weight:600;color:#003A8C;padding:8px 0;cursor:pointer}
+.line{margin-top:10px}
+.line .lbl{font-family:var(--font,system-ui,sans-serif);font-size:12px;font-weight:700;color:#445;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+#res .line pre{font-size:.95em;white-space:pre-wrap;overflow-wrap:normal;word-break:normal}
+.line button.copy{width:auto;min-width:130px;padding:10px 18px}
+.tw.passes{max-height:none;overflow:visible}
+table.passes{font-size:1em}
+table.passes td,table.passes th{padding:6px 4px}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Equal-Pass G71 / G73</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+
+<div class="g">
+<label class="f">Cut type<select id="type"><option value="od">OD (External)</option><option value="id">ID (Bore)</option></select></label>
+<label>Stock Ø (mm)<input id="stock" type="number" inputmode="decimal" step="any"></label>
+<label>Finish Ø (mm)<input id="fin" type="number" inputmode="decimal" step="any"></label>
+<label>Finish allowance U (on Ø)<input id="u" type="number" inputmode="decimal" step="any"></label>
+<label>Calculate by<select id="mode"><option value="doc">Max DOC</option><option value="passes">Pass count</option></select></label>
+<label id="docL">Max DOC (radial mm)<input id="doc" type="number" inputmode="decimal" step="any"></label>
+<label id="nL" hidden>Number of passes<input id="n" type="number" inputmode="numeric" step="1"></label>
+</div>
+<details class="cyc" id="cyc"><summary>Cycle line: P, Q, W, F</summary>
+<div class="g">
+<label>P (start block)<input id="P" type="number" inputmode="numeric" step="1"></label>
+<label>Q (end block)<input id="Q" type="number" inputmode="numeric" step="1"></label>
+<label>G71 W (Z finish)<input id="w71" type="number" inputmode="decimal" step="any"></label>
+<label>G73 W (Z finish)<input id="w73" type="number" inputmode="decimal" step="any"></label>
+<label>Feed F<input id="F" type="number" inputmode="decimal" step="any"></label>
+</div></details>
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+
+<div id="res" hidden>
+<div class="cards-out">
+<div class="card-out hi"><div class="k">Equal radial DOC</div><div class="v" id="vdoc"></div><div class="s" id="vdia"></div></div>
+<div class="card-out hi"><div class="k">Passes</div><div class="v" id="vn"></div><div class="s" id="vtot"></div></div>
+<div class="card-out"><div class="k">Start rough Ø</div><div class="v" id="vstart"></div><div class="s">stock</div></div>
+<div class="card-out"><div class="k">Pre-finish Ø</div><div class="v" id="vpre"></div><div class="s" id="vpres"></div></div>
+</div>
+<div class="line"><div class="lbl">Haas G71</div><pre id="g71"></pre><button type="button" class="copy" id="c71">Copy G71</button></div>
+<div class="line"><div class="lbl">Haas G73</div><pre id="g73"></pre><button type="button" class="copy" id="c73">Copy G73</button></div>
+<div class="tw passes"><table class="passes"><thead><tr><th>Pass</th><th>Target Ø</th><th>Radial cut</th></tr></thead><tbody id="ptb"></tbody></table></div>
+</div>
+
+<script>
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
+// clean number up to 4 dp, no trailing zeros
+function fmt(v){const r=Math.round(v*10000+1e-9*Math.sign(v||1))/10000;if(Math.abs(r)<1e-9)return "0";let s=r.toFixed(4).replace(/0+$/,"").replace(/\.$/,"");return s}
+// G-code word: always a decimal point
+function gw(v){const s=fmt(v);return s.includes(".")?s:s+"."}
+function solve(i){
+ const id=i.type==="id";
+ const stock=num(i.stock),fin=num(i.fin);
+ if(!(stock>0))throw"Enter the stock Ø";
+ if(!(fin>0))throw"Enter the finish Ø";
+ let u=num(i.u);if(!isFinite(u))u=0;u=Math.abs(u);
+ if(!id&&!(stock>fin))throw"OD: stock Ø must be bigger than finish Ø";
+ if(id&&!(fin>stock))throw"ID: finish bore Ø must be bigger than the pre-bore (stock) Ø";
+ const total=id?(fin-stock-u)/2:(stock-fin-u)/2;
+ if(!(total>1e-9))throw"Finish allowance U leaves no roughing stock";
+ let n;
+ if(i.mode==="passes"){
+  n=num(i.n);
+  if(!(n>=1)||Math.abs(n-Math.round(n))>1e-9)throw"Number of passes must be a whole number, 1 or more";
+  n=Math.round(n);
+ }else{
+  const md=num(i.doc);
+  if(!(md>0))throw"Max DOC must be more than 0";
+  n=Math.max(1,Math.ceil(total/md-1e-9));
+ }
+ const doc=total/n;
+ // Haas G73: I = X distance from first cut to last rough cut (radius) = (n-1) x DOC; step = I/(D-1)
+ const I=doc*(n-1);
+ const pre=id?fin-u:fin+u;
+ const sg=id?1:-1;
+ const P=blk(i.P,"P",100),Q=blk(i.Q,"Q",200);
+ let w71=num(i.w71);if(!isFinite(w71))w71=0.1;
+ let w73=num(i.w73);if(!isFinite(w73))w73=0;
+ let F=num(i.F);if(!isFinite(F))F=0.25;
+ if(!(F>0))throw"Feed F must be more than 0";
+ const Uw=(u===0?"":(id?"-":""))+gw(u);
+ const Iw=(I<5e-5?"":(id?"-":""))+gw(I);
+ const g71="G71 P"+P+" Q"+Q+" U"+Uw+" W"+gw(w71)+" D"+gw(doc)+" F"+gw(F);
+ const g73="G73 P"+P+" Q"+Q+" U"+Uw+" W"+gw(w73)+" I"+Iw+" K0. D"+n+" F"+gw(F);
+ const passes=[];
+ for(let k=1;k<=n;k++)passes.push({k,dia:k===n?pre:stock+sg*2*doc*k,cut:doc});
+ return{id,stock,fin,u,total,n,doc,I,pre,P,Q,w71,w73,F,g71,g73,passes};
+}
+function blk(v,name,d){if(v==null||v==="")return d;const x=num(v);if(!(x>=1)||Math.abs(x-Math.round(x))>1e-9)throw name+" must be a whole block number";return Math.round(x)}
+if(typeof module!=="undefined")module.exports={solve,fmt,gw};
+else{
+const $=id=>document.getElementById(id);
+const KEYS=["type","stock","fin","u","mode","doc","n","P","Q","w71","w73","F"];
+function copyText(t,b){const old=b.textContent;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb())}else fb();
+ function fb(){const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(a);done()}}
+function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("g71g73",JSON.stringify(o))}catch(e){}}
+function modeUI(){const p=$("mode").value==="passes";$("docL").hidden=p;$("nL").hidden=!p}
+function calc(){$("err").textContent="";modeUI();
+ const inp={};KEYS.forEach(k=>inp[k]=$(k).value);
+ try{const r=solve(inp);
+  $("vdoc").textContent=fmt(r.doc)+" mm";$("vdia").textContent="on Ø "+fmt(2*r.doc);
+  $("vn").textContent=String(r.n);$("vtot").textContent="total radial "+fmt(r.total);
+  $("vstart").textContent="Ø"+fmt(r.stock);
+  $("vpre").textContent="Ø"+fmt(r.pre);$("vpres").textContent="finish "+(r.id?"−":"+")+" U";
+  $("g71").textContent=r.g71;$("g73").textContent=r.g73;
+  $("ptb").innerHTML=r.passes.map(p=>"<tr"+(p.k===r.n?' class="hl"':"")+"><td>"+p.k+"</td><td>Ø"+fmt(p.dia)+"</td><td>"+fmt(p.cut)+"</td></tr>").join("");
+  $("res").hidden=false;save();
+ }catch(e){$("err").textContent=String(e);$("res").hidden=true}}
+function defaults(){$("type").value="od";$("stock").value="100";$("fin").value="80";$("u").value="0.4";$("mode").value="doc";$("doc").value="2";$("n").value="5";
+ $("P").value="100";$("Q").value="200";$("w71").value="0.1";$("w73").value="0";$("F").value="0.25"}
+$("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");defaults();try{localStorage.removeItem("g71g73")}catch(e){}calc()};
+KEYS.forEach(k=>{$(k).oninput=calc;$(k).onchange=calc});
+$("c71").onclick=()=>copyText($("g71").textContent,$("c71"));
+$("c73").onclick=()=>copyText($("g73").textContent,$("c73"));
+defaults();
+try{const s=JSON.parse(localStorage.getItem("g71g73")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
+calc();
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
