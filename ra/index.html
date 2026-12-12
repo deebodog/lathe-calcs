@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Speeds, Feeds &amp; Ra</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#res[hidden]{display:none!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.chips .chip{width:auto;min-height:0;flex:0 0 auto;margin:0;background:#EEF3F9;border:1px solid #B8C7DC;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;line-height:1.2;color:#003A8C;cursor:pointer}
+.chips .chip:active{background:#DCE7F5}
+.cards-out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.card-out{background:#fff;border:1px solid #C8D4E3;border-radius:8px;padding:9px 10px;min-width:0}
+.card-out.hi{border-color:#003A8C;background:#F5F9FF}
+.card-out.warn{border-color:#B23A1C;background:#FFF5F2}
+.card-out .k{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#556}
+.card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px;overflow-wrap:anywhere}
+.card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.line{margin-top:10px}
+.line .lbl{font-family:var(--font,system-ui,sans-serif);font-size:12px;font-weight:700;color:#445;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+#res .line pre{font-size:.95em;white-space:pre-wrap;overflow-wrap:normal;word-break:normal}
+.line button.copy{width:auto;min-width:130px;padding:10px 18px}
+.lbl-sm{font-size:12px;font-weight:600;color:#445;margin:8px 0 2px}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Speeds, Feeds &amp; Ra</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+
+<div class="lbl-sm">Quick Vc presets (carbide m/min)</div>
+<div class="chips" id="matChips">
+<button type="button" class="chip" data-vc="200">Steel 200</button>
+<button type="button" class="chip" data-vc="120">316 SS 120</button>
+<button type="button" class="chip" data-vc="180">Bronze 180</button>
+<button type="button" class="chip" data-vc="350">Alu 350</button>
+<button type="button" class="chip" data-vc="35">Waspaloy 35</button>
+</div>
+
+<div class="g">
+<label>Diameter Ø (mm)<input id="dia" type="number" inputmode="decimal" step="any"></label>
+<label>Speed Vc (m/min)<input id="vc" type="number" inputmode="decimal" step="any"></label>
+<label>Clamp (RPM)<input id="clamp" type="number" inputmode="numeric" step="1"></label>
+<label>Clamp code<select id="ccode"><option value="G50">G50</option><option value="G92">G92</option></select></label>
+<label>Nose radius r (mm)<input id="r" type="number" inputmode="decimal" step="any"></label>
+<label>Calculate<select id="mode"><option value="ra2f">Target Ra → Feed</option><option value="f2ra">Feed → Ra</option></select></label>
+<label id="raL" class="f">Target Ra (µm)<input id="ra" type="number" inputmode="decimal" step="any"></label>
+<label id="fL" class="f" hidden>Feed F (mm/rev)<input id="f" type="number" inputmode="decimal" step="any"></label>
+</div>
+
+<div class="chips" id="nrChips">
+<button type="button" class="chip" data-r="0.4">r 0.4</button>
+<button type="button" class="chip" data-r="0.8">r 0.8</button>
+<button type="button" class="chip" data-r="1.2">r 1.2</button>
+<button type="button" class="chip" data-ra="0.8">Ra 0.8</button>
+<button type="button" class="chip" data-ra="1.6">Ra 1.6</button>
+<button type="button" class="chip" data-ra="3.2">Ra 3.2</button>
+</div>
+
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+
+<div id="res" hidden>
+<div class="cards-out">
+<div class="card-out hi" id="cRpm"><div class="k">Actual RPM</div><div class="v" id="vrpm"></div><div class="s" id="vrpms"></div></div>
+<div class="card-out hi"><div class="k" id="kMain">Safe shop feed</div><div class="v" id="vmain"></div><div class="s" id="vmains"></div></div>
+<div class="card-out"><div class="k" id="kSub">Theoretical max F</div><div class="v" id="vsub"></div><div class="s" id="vsubs"></div></div>
+<div class="card-out"><div class="k">Feed rate (Vf)</div><div class="v" id="vvf"></div><div class="s" id="vvfs"></div></div>
+</div>
+<div class="line"><div class="lbl">Speed &amp; Feed Block</div><pre id="code"></pre><button type="button" class="copy" id="cp">Copy block</button></div>
+</div>
+
+<script>
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
+function fmt(v,dp=3){const p=Math.pow(10,dp),r=Math.round(v*p+1e-9*Math.sign(v||1))/p;if(Math.abs(r)<1e-9)return "0";return r.toFixed(dp).replace(/0+$/,"").replace(/\.$/,"")}
+function solve(i){
+ const dia=num(i.dia),vc=num(i.vc),r=num(i.r);
+ if(!(dia>0))throw"Enter diameter Ø > 0";
+ if(!(vc>0))throw"Enter cutting speed Vc > 0";
+ if(!(r>0))throw"Enter nose radius r > 0";
+ let clamp=num(i.clamp);if(!isFinite(clamp)||clamp<=0)clamp=0;
+ const ccode=i.ccode==="G92"?"G92":"G50";
+ const calcRpm=(1000*vc)/(Math.PI*dia);
+ const clamped=clamp>0&&calcRpm>clamp;
+ const actualRpm=clamped?clamp:calcRpm;
+ const actualVc=(Math.PI*dia*actualRpm)/1000;
+ const clampDia=clamp>0?(1000*vc)/(Math.PI*clamp):null;
+ const mode=i.mode==="f2ra"?"f2ra":"ra2f";
+ let fTheo,fShop,fUsed,raUm,rtUm;
+ if(mode==="ra2f"){
+  const raTarget=num(i.ra);
+  if(!(raTarget>0))throw"Enter target Ra > 0";
+  // Standard turning cusp formula: Ra(um) = f^2 / (32 * r) * 1000  =>  f = sqrt(32 * r * Ra / 1000)
+  fTheo=Math.sqrt((32*r*raTarget)/1000);
+  // Safe shop-floor feed ~85% of theoretical, rounded down to 0.001 mm/rev
+  fShop=Math.floor(fTheo*0.85*1000+1e-9)/1000;
+  fUsed=fShop;
+  raUm=raTarget;
+  rtUm=4*raTarget;
+ }else{
+  const fIn=num(i.f);
+  if(!(fIn>0))throw"Enter feed F > 0";
+  fUsed=fIn;
+  fTheo=fIn;
+  fShop=fIn;
+  raUm=(fIn*fIn)/(32*r)*1000;
+  rtUm=(fIn*fIn)/(8*r)*1000;
+ }
+ const vf=fUsed*actualRpm;
+ const lines=[];
+ if(clamp>0)lines.push(ccode+" S"+Math.round(clamp));
+ lines.push("G96 S"+Math.round(vc)+" M3");
+ lines.push("(F"+fmt(fUsed,3)+" | "+Math.round(actualRpm)+" RPM at Ø"+fmt(dia,3)+")");
+ return{dia,vc,clamp,ccode,r,mode,calcRpm,clamped,actualRpm,actualVc,clampDia,fTheo,fShop,fUsed,raUm,rtUm,vf,code:lines.join("\n")};
+}
+if(typeof module!=="undefined")module.exports={solve,fmt};
+else{
+const $=id=>document.getElementById(id);
+const KEYS=["dia","vc","clamp","ccode","r","mode","ra","f"];
+function copyText(t,b){const old=b.textContent;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb())}else fb();
+ function fb(){const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(a);done()}}
+function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("racalc",JSON.stringify(o))}catch(e){}}
+function modeUI(){const m=$("mode").value==="f2ra";$("raL").hidden=m;$("fL").hidden=!m}
+function calc(){$("err").textContent="";modeUI();
+ const inp={};KEYS.forEach(k=>inp[k]=$(k).value);
+ try{const r=solve(inp);
+  $("vrpm").textContent=Math.round(r.actualRpm)+" RPM";
+  $("cRpm").className="card-out "+(r.clamped?"warn":"hi");
+  $("vrpms").textContent=r.clamped
+   ? "CLAMPED (Vc "+fmt(r.actualVc,1)+" m/min)"
+   : (r.clampDia?"CSS · clamps ≤ Ø"+fmt(r.clampDia,1):"CSS active");
+  if(r.mode==="ra2f"){
+   $("kMain").textContent="Safe shop feed";
+   $("vmain").textContent="F"+fmt(r.fShop,3);
+   $("vmains").textContent="85% of theo (for Ra "+fmt(r.raUm,2)+")";
+   $("kSub").textContent="Theoretical max F";
+   $("vsub").textContent="F"+fmt(r.fTheo,3);
+   $("vsubs").textContent="Rt "+fmt(r.rtUm,2)+" µm · r"+fmt(r.r,2);
+  }else{
+   $("kMain").textContent="Theoretical Ra";
+   $("vmain").textContent=fmt(r.raUm,2)+" µm";
+   $("vmains").textContent="Rt "+fmt(r.rtUm,2)+" µm (peak-valley)";
+   $("kSub").textContent="Practical shop Ra";
+   $("vsub").textContent="~"+fmt(r.raUm*1.25,2)+"–"+fmt(r.raUm*1.5,2)+" µm";
+   $("vsubs").textContent="F"+fmt(r.fUsed,3)+" · r"+fmt(r.r,2);
+  }
+  $("vvf").textContent=Math.round(r.vf)+" mm/min";
+  $("vvfs").textContent="Vc "+fmt(r.actualVc,1)+" m/min";
+  $("code").textContent=r.code;
+  $("res").hidden=false;save();
+ }catch(e){$("err").textContent=String(e);$("res").hidden=true}}
+function defaults(){$("dia").value="105";$("vc").value="40";$("clamp").value="1800";$("ccode").value="G50";$("r").value="0.8";$("mode").value="ra2f";$("ra").value="1.6";$("f").value="0.14"}
+$("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");defaults();try{localStorage.removeItem("racalc")}catch(e){}calc()};
+KEYS.forEach(k=>{$(k).oninput=calc;$(k).onchange=calc});
+$("matChips").querySelectorAll(".chip").forEach(b=>{b.onclick=()=>{$("vc").value=b.dataset.vc;calc()}});
+$("nrChips").querySelectorAll(".chip").forEach(b=>{b.onclick=()=>{if(b.dataset.r)$("r").value=b.dataset.r;if(b.dataset.ra){$("mode").value="ra2f";$("ra").value=b.dataset.ra}calc()}});
+$("cp").onclick=()=>copyText($("code").textContent,$("cp"));
+defaults();
+try{const s=JSON.parse(localStorage.getItem("racalc")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
+calc();
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>

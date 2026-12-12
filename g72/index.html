@@ -1,0 +1,137 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Equal-Pass G72 Face</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#res[hidden]{display:none!important}
+.cards-out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.card-out{background:#fff;border:1px solid #C8D4E3;border-radius:8px;padding:9px 10px;min-width:0}
+.card-out.hi{border-color:#003A8C;background:#F5F9FF}
+.card-out .k{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#556}
+.card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px;overflow-wrap:anywhere}
+.card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+.cyc{margin:8px 0 0}
+.cyc summary{font-size:.9em;font-weight:600;color:#003A8C;padding:8px 0;cursor:pointer}
+.line{margin-top:10px}
+.line .lbl{font-family:var(--font,system-ui,sans-serif);font-size:12px;font-weight:700;color:#445;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+#res .line pre{font-size:.95em;white-space:pre-wrap;overflow-wrap:normal;word-break:normal}
+.line button.copy{width:auto;min-width:130px;padding:10px 18px}
+.tw.passes{max-height:none;overflow:visible}
+table.passes{font-size:1em}
+table.passes td,table.passes th{padding:6px 4px}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Equal-Pass G72 Face</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
+
+<div class="g">
+<label>Controller<select id="ctrl"><option value="fanuc">Fanuc (2-block)</option><option value="haas">Haas (1-block)</option></select></label>
+<label>Calculate by<select id="mode"><option value="doc">Max Z DOC</option><option value="passes">Pass count</option></select></label>
+<label>Start Z (mm)<input id="zstart" type="number" inputmode="decimal" step="any"></label>
+<label>Finish Z (mm)<input id="zfin" type="number" inputmode="decimal" step="any"></label>
+<label>Face finish W (mm)<input id="w" type="number" inputmode="decimal" step="any"></label>
+<label id="docL">Max Z DOC (mm)<input id="doc" type="number" inputmode="decimal" step="any"></label>
+<label id="nL" hidden>Number of passes<input id="n" type="number" inputmode="numeric" step="1"></label>
+</div>
+<details class="cyc" id="cyc"><summary>Cycle line: Start X, P, Q, U, R, F</summary>
+<div class="g">
+<label>Start X (mm)<input id="x0" type="number" inputmode="decimal" step="any"></label>
+<label>Feed F<input id="F" type="number" inputmode="decimal" step="any"></label>
+<label>P (start block)<input id="P" type="number" inputmode="numeric" step="1"></label>
+<label>Q (end block)<input id="Q" type="number" inputmode="numeric" step="1"></label>
+<label>U (X finish)<input id="u" type="number" inputmode="decimal" step="any"></label>
+<label>Fanuc G72 R<input id="r72" type="number" inputmode="decimal" step="any"></label>
+</div></details>
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+
+<div id="res" hidden>
+<div class="cards-out">
+<div class="card-out hi"><div class="k">Equal Z DOC</div><div class="v" id="vdoc"></div><div class="s" id="vtot"></div></div>
+<div class="card-out hi"><div class="k">Passes</div><div class="v" id="vn"></div><div class="s" id="vpre"></div></div>
+<div class="card-out"><div class="k">Start point (G0)</div><div class="v" id="vstart"></div><div class="s" id="vstarts"></div></div>
+<div class="card-out"><div class="k">Total face stock</div><div class="v" id="vface"></div><div class="s" id="vfaces"></div></div>
+</div>
+<div class="line"><div class="lbl" id="l72">Haas (1-block) G72</div><pre id="g72"></pre><button type="button" class="copy" id="c72">Copy G72</button></div>
+<div class="tw passes"><table class="passes"><thead><tr><th>Pass</th><th>Target Z</th><th>Z cut</th></tr></thead><tbody id="ptb"></tbody></table></div>
+</div>
+
+<script>
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/,/g,".").replace(/[−–—]/g,"-"))}
+function fmt(v){const r=Math.round(v*1000+1e-9*Math.sign(v||1))/1000;if(Math.abs(r)<1e-9)return "0";return r.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")}
+function gw(v){const s=fmt(v);return s.includes(".")?s:s+"."}
+function ceil3(v){return Math.ceil(v*1000-1e-9)/1000}
+function blk(v,name,d){if(v==null||v==="")return d;const x=num(v);if(!(x>=1)||Math.abs(x-Math.round(x))>1e-9)throw name+" must be a whole block number";return Math.round(x)}
+function solve(i){
+ const ctrl=i.ctrl==="fanuc"?"fanuc":"haas";
+ const zstart=num(i.zstart),zfin=num(i.zfin);
+ if(!isFinite(zstart))throw"Enter Start Z";
+ if(!isFinite(zfin))throw"Enter Finish Z";
+ let w=num(i.w);if(!isFinite(w))w=0;
+ if(w<0)throw"Face finish W must be 0 or more";
+ if(!(zstart>zfin))throw"Start Z must be greater than Finish Z";
+ const faceStock=zstart-zfin;
+ const totalZ=faceStock-w;
+ if(!(totalZ>1e-9))throw"Face finish W leaves no roughing stock";
+ let n;
+ if(i.mode==="passes"){
+  n=num(i.n);
+  if(!(n>=1)||Math.abs(n-Math.round(n))>1e-9)throw"Number of passes must be a whole number, 1 or more";
+  n=Math.round(n);
+ }else{
+  const md=num(i.doc);
+  if(!(md>0))throw"Max Z DOC must be more than 0";
+  n=Math.max(1,Math.ceil(totalZ/md-1e-9));
+ }
+ // Round Z DOC UP to 0.001 mm (3 dp) so G72 never leaves a tiny extra skim pass
+ const doc=ceil3(totalZ/n);
+ const preZ=zfin+w;
+ let x0=num(i.x0);if(!isFinite(x0))x0=178;
+ if(!(x0>0))throw"Start X must be more than 0";
+ const P=blk(i.P,"P",100),Q=blk(i.Q,"Q",200);
+ let u=num(i.u);if(!isFinite(u))u=0;
+ let r72=num(i.r72);if(!isFinite(r72))r72=0.5;
+ if(!(r72>=0))throw"Fanuc G72 R retract must be 0 or more";
+ let F=num(i.F);if(!isFinite(F))F=0.18;
+ if(!(F>0))throw"Feed F must be more than 0";
+ const startLine="G0 X"+gw(x0)+"\nZ"+gw(zstart);
+ const g72=ctrl==="fanuc"
+  ? startLine+"\nG72 W"+gw(doc)+" R"+gw(r72)+"\nG72 P"+P+" Q"+Q+" U"+gw(u)+" W"+gw(w)+" F"+gw(F)
+  : startLine+"\nG72 P"+P+" Q"+Q+" U"+gw(u)+" W"+gw(w)+" D"+gw(doc)+" F"+gw(F);
+ const passes=[];
+ for(let k=1;k<=n;k++){
+  const prevZ=k===1?zstart:zstart-doc*(k-1);
+  const z=k===n?preZ:zstart-doc*k;
+  const cut=prevZ-z;
+  passes.push({k,z,cut});
+ }
+ return{ctrl,zstart,zfin,w,faceStock,totalZ,n,doc,preZ,x0,P,Q,u,r72,F,startLine,g72,passes};
+}
+if(typeof module!=="undefined")module.exports={solve,fmt,gw};
+else{
+const $=id=>document.getElementById(id);
+const KEYS=["ctrl","mode","zstart","zfin","w","doc","n","x0","F","P","Q","u","r72"];
+function copyText(t,b){const old=b.textContent;const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=old,1200)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb())}else fb();
+ function fb(){const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(a);done()}}
+function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem("g72calc",JSON.stringify(o))}catch(e){}}
+function modeUI(){const p=$("mode").value==="passes";$("docL").hidden=p;$("nL").hidden=!p}
+function calc(){$("err").textContent="";modeUI();
+ const inp={};KEYS.forEach(k=>inp[k]=$(k).value);
+ try{const r=solve(inp);
+  $("vdoc").textContent=fmt(r.doc)+" mm";$("vtot").textContent="rough Z "+fmt(r.totalZ)+" mm";
+  $("vn").textContent=String(r.n);$("vpre").textContent="pre-finish Z"+gw(r.preZ);
+  $("vstart").textContent="X"+gw(r.x0);$("vstarts").textContent="Z"+gw(r.zstart);
+  $("vface").textContent=fmt(r.faceStock)+" mm";$("vfaces").textContent="W "+fmt(r.w)+" finish";
+  $("l72").textContent=(r.ctrl==="fanuc"?"Fanuc (2-block)":"Haas (1-block)")+" G72";
+  $("g72").textContent=r.g72;
+  $("ptb").innerHTML=r.passes.map(p=>"<tr"+(p.k===r.n?' class="hl"':"")+"><td>"+p.k+"</td><td>Z"+gw(p.z)+"</td><td>"+fmt(p.cut)+"</td></tr>").join("");
+  $("res").hidden=false;save();
+ }catch(e){$("err").textContent=String(e);$("res").hidden=true}}
+function defaults(){$("ctrl").value="haas";$("mode").value="doc";$("zstart").value="2.5";$("zfin").value="0";$("w").value="0.2";$("doc").value="1";$("n").value="3";
+ $("x0").value="178";$("F").value="0.18";$("P").value="100";$("Q").value="200";$("u").value="0";$("r72").value="0.5"}
+$("clr").onclick=()=>{KEYS.forEach(k=>$(k).value="");defaults();try{localStorage.removeItem("g72calc")}catch(e){}calc()};
+KEYS.forEach(k=>{$(k).oninput=calc;$(k).onchange=calc});
+$("c72").onclick=()=>copyText($("g72").textContent,$("c72"));
+defaults();
+try{const s=JSON.parse(localStorage.getItem("g72calc")||"null");if(s)KEYS.forEach(k=>{if(s[k]!=null&&s[k]!=="")$(k).value=s[k]})}catch(e){}
+calc();
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
