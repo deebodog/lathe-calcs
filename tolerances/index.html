@@ -14,8 +14,8 @@
 .card-out .v{font-size:20px;font-weight:700;color:#111;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
 .card-out .s{font-size:12px;color:#445;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
-.chip{background:#EEF3F9;border:1px solid #B8C7DC;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;color:#003A8C;cursor:pointer}
-.chip:active{background:#DCE7F5}
+.chips .chip{width:auto;min-height:0;flex:0 0 auto;margin:0;background:#EEF3F9;border:1px solid #B8C7DC;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;line-height:1.2;color:#003A8C;cursor:pointer}
+.chips .chip:active{background:#DCE7F5}
 </style>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
 <header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>ISO Tolerances &amp; Fits</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div></header>
@@ -32,7 +32,7 @@
 </div>
 
 <div class="g">
-<label>Feature<select id="kind"><option value="shaft">Shaft (lowercase)</option><option value="hole">Bore / Hole (UPPERCASE)</option></select></label>
+<label>Feature<select id="kind"><option value="shaft">Shaft (a–z)</option><option value="hole">Bore / Hole (A–Z)</option></select></label>
 <label>Nominal size (mm)<input id="nom" type="number" inputmode="decimal" step="any"></label>
 <label>Tolerance letter<select id="let"></select></label>
 <label>IT grade<select id="grd"></select></label>
@@ -216,8 +216,7 @@ function solve(inp){
   }else{
    const sfd=SHAFT_FD[letter][fi];
    if(sfd===null)throw"Class "+letter.toUpperCase()+grade+" is not defined for this size";
-   if(letter==="k"&&grade>8&&nom>3)throw"Hole class K above IT8 is not defined above 3 mm";
-   if(letter==="n"&&grade>8&&nom>3){
+   if((letter==="k"||letter==="n")&&grade>8&&nom>3){
     upUm=0;
    }else if(letter==="m"&&grade===6&&nom>250&&nom<=315){
     upUm=-9; // ISO 286-1 Table 2 note b
@@ -287,15 +286,21 @@ if(typeof document!=="undefined"){
  }
  function calc(fromCallout){
   $("err").textContent="";
+  let inp;
   if(fromCallout){
    const raw=$("callout").value.trim();
    if(!raw){$("res").hidden=true;$("fm").hidden=true;draw(null);return}
    const p=parseCallout(raw);
    if(!p){$("err").textContent="Type size + letter + grade, e.g. 100h7, 100f7, 100H7 (UPPERCASE = Bore, lowercase = Shaft)";$("res").hidden=true;$("fm").hidden=true;draw(null);return}
-   $("kind").value=p.kind;fillSelects();$("nom").value=p.nom;$("let").value=p.letter;$("grd").value=String(p.grade);
+   inp=p;
+   if(LETTERS.includes(p.letter)&&GRADES.includes(p.grade)){
+    $("kind").value=p.kind;fillSelects();$("nom").value=p.nom;$("let").value=p.letter;$("grd").value=String(p.grade);
+   }
+  }else{
+   inp={kind:$("kind").value,nom:$("nom").value,letter:$("let").value,grade:$("grd").value};
   }
   try{
-   const r=solve({kind:$("kind").value,nom:$("nom").value,letter:$("let").value,grade:$("grd").value});
+   const r=solve(inp);
    $("ftitle").textContent=fmtClean(r.nom)+" "+r.code+" — "+(r.kind==="hole"?"Bore / Hole":"Shaft")+" · "+r.fitType;
    $("fdesc").textContent=r.fitDesc;
    $("vmean").textContent=fmtClean(r.mean);
