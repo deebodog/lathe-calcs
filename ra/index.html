@@ -65,6 +65,8 @@ const MATERIALS=[
  {id:"alloy",name:"Alloy Steel (EN24T)",rgh:130,fin:170,note:"Carbide guide: 130 rough / 170 finish m/min"},
  {id:"ss304",name:"Stainless 304",rgh:110,fin:140,note:"Carbide guide: 110 rough / 140 finish m/min"},
  {id:"ss316",name:"Stainless 316 / A4",rgh:100,fin:130,note:"Carbide guide: 100 rough / 130 finish m/min"},
+ {id:"cigrey",name:"Cast Iron (Grey)",rgh:140,fin:190,note:"Carbide guide: 140 rough / 190 finish m/min"},
+ {id:"cisg",name:"Cast Iron (SG / Ductile)",rgh:110,fin:150,note:"Carbide guide: 110 rough / 150 finish m/min"},
  {id:"brass",name:"Brass",rgh:250,fin:320,note:"Carbide guide: 250 rough / 320 finish m/min"},
  {id:"pb",name:"Phos Bronze",rgh:160,fin:210,note:"Carbide guide: 160 rough / 210 finish m/min"},
  {id:"toughmet",name:"ToughMet",rgh:90,fin:120,note:"Cu-Ni-Sn spinodal bronze: 90 rough / 120 finish m/min"},
@@ -116,7 +118,7 @@ function solve(i){
  const lines=[];
  if(clamp>0)lines.push(ccode+" S"+Math.round(clamp));
  lines.push("G96 S"+Math.round(vc)+" M3");
- lines.push("(F"+fmt(fUsed,3)+" | "+Math.round(actualRpm)+" RPM at Ø"+fmt(dia,3)+")");
+ lines.push("(F"+fmt(fUsed,3)+" - "+Math.round(actualRpm)+" RPM AT DIA "+fmt(dia,3)+")");
  return{dia,vc,clamp,ccode,r,mode,calcRpm,clamped,actualRpm,actualVc,clampDia,fTheo,fShop,fUsed,raUm,rtUm,vf,code:lines.join("\n")};
 }
 if(typeof module!=="undefined")module.exports={solve,fmt,MATERIALS};

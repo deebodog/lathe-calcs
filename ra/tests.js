@@ -6,7 +6,7 @@ const eq=(a,b,msg)=>{assert.deepStrictEqual(a,b,msg);n++};
 const near=(a,b,tol,msg)=>{assert.ok(Math.abs(a-b)<tol,`${msg}: got ${a}, want ${b}`);n++};
 
 // Check all requested materials exist
-for(const id of ["inconel","ss316","mild","brass","pb","toughmet","delrin","nylon","ti","nimonic","alu","waspaloy"]){
+for(const id of ["inconel","ss316","mild","brass","pb","toughmet","delrin","nylon","ti","nimonic","alu","waspaloy","cigrey","cisg"]){
  const mat=MATERIALS.find(x=>x.id===id);
  assert.ok(mat&&mat.rgh>0&&mat.fin>mat.rgh,"material "+id);n++;
 }
@@ -31,6 +31,7 @@ eq(r.actualRpm,1800,"actual RPM = clamp");
 near(r.actualVc,113.097,0.1,"actual Vc dropped at clamp");
 near(r.clampDia,35.367,0.1,"clamp diameter");
 assert.ok(r.code.startsWith("G92 S1800"),"G92 clamp code");n++;
+assert.ok(/^[\x20-\x7E\n]+$/.test(r.code)&&!r.code.includes("|"),"plain ASCII G-code comment");n++;
 
 // Errors
 for(const b of [
