@@ -94,6 +94,28 @@ h2{font-size:1.05em;margin:16px 0 6px}
   background:none;
 }
 
+/* Mitutoyo DTI dial – top right of header */
+.top{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  column-gap:10px;
+  align-items:start;
+}
+.top>.brand,.top>.pagehead{grid-column:1;min-width:0}
+.dti-dial{
+  grid-column:2;
+  grid-row:1 / span 2;
+  align-self:start;
+  justify-self:end;
+  margin-left:auto;
+  flex-shrink:0;
+  display:block;
+  width:100px;
+  height:auto;
+  filter:drop-shadow(0 2px 3px rgba(0,10,40,.45));
+}
+@media (min-width:600px){.dti-dial{width:112px}}
+
 /* Forms */
 .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 label{min-width:0;font-size:.9em;display:flex;flex-direction:column;gap:4px}
