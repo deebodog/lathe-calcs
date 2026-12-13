@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Program Finder — Lathe Calcs</title>
+<link rel="stylesheet" href="app.css">
+<style>
+[hidden]{display:none!important}
+.pf-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.pf-bar button{width:auto;min-height:40px;padding:8px 12px;font-size:.88em;font-weight:600;border-radius:8px}
+.pf-bar .btn-pri{background:var(--blue);color:#fff;border:1px solid var(--blue)}
+.pf-bar .btn-sec{background:#fff;color:var(--text);border:1px solid var(--line)}
+.pf-bar .btn-dan{background:#fff;color:var(--err);border:1px solid #D99AA5}
+.pf-bar .btn-dan.armed{background:var(--err);color:#fff;border-color:var(--err)}
+.pf-status{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#F5F9FF;border:1px solid #B6CBE8;color:#0F2E5C;font-size:.86em;line-height:1.35}
+.pf-status.err{background:#FFF2F4;border-color:#E0A4AE;color:var(--err)}
+.empty-card{background:#fff;border:1px solid #C8D4E3;border-radius:10px;padding:16px;margin:6px 0 12px}
+.empty-card h2{margin:0 0 6px;font-size:1.05em;color:var(--text)}
+.empty-card p{margin:0 0 10px;font-size:.9em;color:var(--muted);line-height:1.45}
+.empty-card .schema{background:#F4F7FB;border:1px solid #D3DFEE;border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:.78em;color:#1D3354;overflow-x:auto;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty-actions{display:flex;flex-wrap:wrap;gap:8px}
+.empty-actions button{width:auto;min-height:44px;padding:10px 16px;font-weight:700;border-radius:8px}
+.search-wrap{position:relative;margin:0 0 8px}
+.search-wrap input{width:100%;min-height:46px;padding:10px 42px 10px 12px;font-size:1em;border:2px solid var(--blue);border-radius:10px;background:#fff;color:var(--text)}
+.search-wrap .clr-x{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:34px;padding:0;border:none;background:transparent;color:var(--muted);font-size:1.3em;line-height:1;border-radius:6px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{width:auto;min-height:34px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:.82em;font-weight:600;cursor:pointer}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chip .cnt{opacity:.75;font-weight:500;margin-left:3px}
+.alpha-bar{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.alpha-btn{width:auto;min-width:29px;min-height:30px;padding:3px 6px;border-radius:6px;border:1px solid #C6D3E4;background:#fff;color:var(--text);font-size:.78em;font-weight:700;cursor:pointer}
+.alpha-btn.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.alpha-btn.dim{opacity:.38}
+.tool-box{background:#fff;border:1px solid #C8D4E3;border-radius:10px;padding:10px 12px;margin:0 0 10px}
+.tool-box summary{font-size:.92em;font-weight:700;color:var(--blue);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
+.tool-box summary::-webkit-details-marker{display:none}
+.tool-box summary::after{content:'▾';font-size:.95em;color:var(--muted)}
+.tool-box[open] summary::after{content:'▴'}
+.tool-body{margin-top:10px}
+.nfo-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.nfo-card{background:#F5F9FF;border:1px solid #C8D4E3;border-radius:8px;padding:8px 10px;min-width:0}
+.nfo-card .k{font-size:.72em;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.nfo-card .v{font-size:1.2em;font-weight:700;font-family:var(--mono);color:var(--text);margin-top:2px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.nfo-card .s{font-size:.76em;color:var(--muted);margin-top:2px}
+.copy-mini{width:auto;min-height:28px;padding:3px 8px;font-size:.72em;font-weight:700;border-radius:6px;border:1px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}
+.gap-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.gap-chip{width:auto;min-height:30px;padding:4px 8px;font-family:var(--mono);font-size:.82em;font-weight:700;border-radius:6px;border:1px solid #B6CBE8;background:#fff;color:var(--blue);cursor:pointer}
+.edit-panel{background:#fff;border:2px solid var(--blue);border-radius:10px;padding:12px;margin:0 0 12px}
+.edit-panel h2{margin:0 0 8px;font-size:1em;color:var(--blue)}
+.edit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.edit-grid .full{grid-column:1/-1}
+.edit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.edit-actions button{width:auto;min-height:40px;padding:8px 14px;font-weight:700;border-radius:8px}
+.meta-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px;font-size:.84em;color:var(--muted)}
+.filter-tag{display:inline-flex;align-items:center;gap:6px;background:#E9F1FC;border:1px solid #B6CBE8;color:#0F2E5C;border-radius:999px;padding:3px 10px;font-size:.82em;font-weight:600}
+.filter-tag button{width:auto;min-height:22px;padding:0 4px;border:none;background:transparent;color:#0F2E5C;font-weight:700;cursor:pointer}
+.prog-list{display:flex;flex-direction:column;gap:8px}
+.prog-row{background:#fff;border:1px solid #C8D4E3;border-radius:10px;padding:10px 11px;min-width:0}
+.prog-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}
+.o-pill{width:auto;min-height:30px;padding:3px 9px;border-radius:6px;border:1px solid #003A8C;background:#0B1B33;color:#F2F6FB;font-family:var(--mono);font-size:.9em;font-weight:700;cursor:pointer}
+.m-pill{display:inline-block;padding:3px 8px;border-radius:6px;background:#E9F1FC;color:#003A8C;font-size:.76em;font-weight:700}
+.op-pill{display:inline-block;padding:3px 7px;border-radius:6px;background:#F1F4F8;color:#334;font-size:.76em;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.sh-pill{width:auto;min-height:26px;padding:2px 7px;border-radius:6px;border:1px solid #E0B85A;background:#FFF8E6;color:#5C4200;font-size:.74em;font-weight:700;cursor:pointer}
+.row-acts{margin-left:auto;display:flex;align-items:center;gap:4px}
+.icon-btn{width:auto;min-width:32px;min-height:30px;padding:2px 7px;border-radius:6px;border:1px solid #CFD9E6;background:#fff;color:var(--muted);font-size:.82em;font-weight:600;cursor:pointer}
+.icon-btn.pin-on{color:#B87800;border-color:#E0B85A;background:#FFF8E6}
+.prog-part{font-size:1em;font-weight:700;color:var(--text);font-family:var(--mono);overflow-wrap:anywhere;line-height:1.3}
+.prog-notes{font-size:.84em;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;line-height:1.35}
+.more-btn{width:100%;min-height:44px;margin-top:10px;border-radius:8px;border:1px solid var(--blue);background:#fff;color:var(--blue);font-weight:700;font-size:.92em;cursor:pointer}
+.no-match{background:#fff;border:1px solid #C8D4E3;border-radius:10px;padding:16px;text-align:center;color:var(--muted);font-size:.92em}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#003A8C">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a>
+  <div class="pagehead">
+    <h1>Program Finder</h1>
+    <div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div>
+  </div>
+  <img class="dti-dial" src="dti-dial.svg" alt="Mitutoyo 1 µm DTI">
+</header>
+
+<input id="fileIn" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+
+<div id="statusBox" class="pf-status" hidden></div>
+
+<div id="toolbar" class="pf-bar" hidden>
+  <button type="button" class="btn-pri" id="btnImportTop">Import JSON / CSV</button>
+  <button type="button" class="btn-sec" id="btnAddTop">+ Add job</button>
+  <button type="button" class="btn-sec" id="btnExport">Export JSON</button>
+  <button type="button" class="btn-dan" id="btnClear">Clear local data</button>
+</div>
+
+<section id="emptyState" class="empty-card">
+  <h2>Private offline program list</h2>
+  <p>Import your own JSON or CSV program list to search by part number, <code>O</code>-number, machine, or notes with zero signal. Your list is saved strictly inside this browser on your device and is never uploaded anywhere.</p>
+  <div class="schema">[{"part":"PART-1001","op":"OP1","machine":"Lathe A","program":"O0100","notes":"3-jaw"}]</div>
+  <div class="empty-actions">
+    <button type="button" class="btn-pri" id="btnImportEmpty" style="background:var(--blue);color:#fff;border:1px solid var(--blue)">Import JSON / CSV</button>
+    <button type="button" class="btn-sec" id="btnAddEmpty" style="background:#fff;color:var(--text);border:1px solid var(--line)">+ Add first job</button>
+  </div>
+</section>
+
+<section id="editPanel" class="edit-panel" hidden>
+  <h2 id="editTitle">Add job</h2>
+  <div class="edit-grid">
+    <label class="full">Part number<input id="fPart" type="text" placeholder="PART-1001" autocomplete="off"></label>
+    <label>Machine<input id="fMachine" type="text" list="machineList" placeholder="Lathe A" autocomplete="off"></label>
+    <label>Program (O-number)<input id="fProgram" type="text" placeholder="O0100" autocomplete="off"></label>
+    <label>Op<input id="fOp" type="text" placeholder="OP1" autocomplete="off"></label>
+    <label>Notes<input id="fNotes" type="text" placeholder="3-jaw, soft jaws..." autocomplete="off"></label>
+  </div>
+  <datalist id="machineList"></datalist>
+  <div class="edit-actions">
+    <button type="button" id="btnSaveJob" style="background:var(--blue);color:#fff;border:1px solid var(--blue)">Save job</button>
+    <button type="button" id="btnCancelJob" style="background:#fff;color:var(--text);border:1px solid var(--line)">Cancel</button>
+    <button type="button" id="btnDeleteJob" style="background:#fff;color:var(--err);border:1px solid #D99AA5" hidden>Delete</button>
+  </div>
+</section>
+
+<section id="workspace" hidden>
+  <div class="search-wrap">
+    <input id="searchIn" type="search" placeholder="Search part, O-number, op, or notes…" autocomplete="off" spellcheck="false">
+    <button type="button" id="btnClearSearch" class="clr-x" aria-label="Clear search" hidden>×</button>
+  </div>
+
+  <div id="machineChips" class="chips" role="group" aria-label="Filter by machine"></div>
+  <div id="alphaBar" class="alpha-bar" role="group" aria-label="Jump by first character"></div>
+
+  <details class="tool-box" id="nfoBox">
+    <summary>Next free O-number per machine (O0001–O8999)</summary>
+    <div class="tool-body">
+      <label>Machine<select id="nfoMachine"></select></label>
+      <div id="nfoOut"></div>
+    </div>
+  </details>
+
+  <div class="meta-line">
+    <span id="countText"></span>
+    <span id="sharedTag" class="filter-tag" hidden><span id="sharedTagTxt"></span><button type="button" id="btnClearShared" aria-label="Clear shared filter">×</button></span>
+  </div>
+
+  <div id="progList" class="prog-list"></div>
+  <button type="button" id="btnMore" class="more-btn" hidden></button>
+</section>
+
+<script>
+const DB_NAME = 'lathecalcs_programs_v1';
+const DB_STORE = 'state';
+const LS_KEY = 'lathecalcs_programs_v1_fallback';
+const PAGE_SIZE = 80;
+
+function cleanStr(v) {
+  return v == null ? '' : String(v).trim();
+}
+
+function normalizeProgNum(raw) {
+  const s = cleanStr(raw).toUpperCase();
+  if (!s) return null;
+  const m = s.match(/^O?0*(\d+)$/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function formatProgBadge(raw) {
+  const s = cleanStr(raw);
+  if (!s) return '—';
+  const upper = s.toUpperCase();
+  if (/^\d+$/.test(upper)) {
+    return 'O' + (upper.length < 4 ? upper.padStart(4, '0') : upper);
+  }
+  if (/^O\d+$/.test(upper)) {
+    const digits = upper.slice(1);
+    return 'O' + (digits.length < 4 ? digits.padStart(4, '0') : digits);
+  }
+  return s;
+}
+
+function progKey(raw) {
+  const n = normalizeProgNum(raw);
+  if (n !== null) return '#' + n;
+  return cleanStr(raw).toUpperCase();
+}
+
+function parseCSV(text) {
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r') {
+      if (src[i + 1] === '\n') i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  const nonEmpty = rows.filter(r => r.some(c => cleanStr(c) !== ''));
+  if (nonEmpty.length === 0) return [];
+  const headers = nonEmpty[0].map(h => cleanStr(h).toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+  const hasHeader = headers.some(h => /^(part|part_no|part_number|drawing|program|prog|o_number|machine|lathe|op|operation|notes?)$/.test(h));
+  const startIdx = hasHeader ? 1 : 0;
+  const out = [];
+  for (let i = startIdx; i < nonEmpty.length; i++) {
+    const r = nonEmpty[i];
+    if (hasHeader) {
+      const obj = {};
+      for (let j = 0; j < headers.length; j++) obj[headers[j]] = r[j] || '';
+      out.push(obj);
+    } else {
+      out.push({ part: r[0] || '', op: r[1] || '', machine: r[2] || '', program: r[3] || '', notes: r[4] || '' });
+    }
+  }
+  return out;
+}
+
+function pickField(obj, keys) {
+  for (const k of keys) {
+    if (obj[k] != null && cleanStr(obj[k]) !== '') return cleanStr(obj[k]);
+  }
+  return '';
+}
+
+function normalizeRow(raw, idx) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lower = {};
+  for (const [k, v] of Object.entries(raw)) {
+    lower[String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')] = v;
+  }
+  const part = pickField(lower, ['part', 'part_no', 'part_number', 'partnumber', 'drawing', 'drawing_no', 'name']);
+  const op = pickField(lower, ['op', 'operation', 'stage']);
+  const machine = pickField(lower, ['machine', 'lathe', 'mc', 'machine_name']);
+  const program = pickField(lower, ['program', 'prog', 'prog_no', 'program_no', 'o_number', 'onumber', 'o_no']);
+  const notes = pickField(lower, ['notes', 'note', 'comment', 'comments', 'remark', 'remarks']);
+  if (!part && !program && !machine && !notes) return null;
+  const id = cleanStr(raw.id) || ('p_' + idx + '_' + Math.random().toString(36).slice(2, 7));
+  return { id, part, op, machine, program, notes };
+}
+
+function parseImportText(text) {
+  const trimmed = String(text || '').replace(/^\uFEFF/, '').trim();
+  if (!trimmed) throw new Error('File is empty.');
+  let rawList;
+  if (trimmed[0] === '[' || trimmed[0] === '{') {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) rawList = parsed;
+    else if (parsed && Array.isArray(parsed.items)) rawList = parsed.items;
+    else if (parsed && Array.isArray(parsed.programs)) rawList = parsed.programs;
+    else if (parsed && Array.isArray(parsed.rows)) rawList = parsed.rows;
+    else throw new Error('JSON must be an array of program objects.');
+  } else {
+    rawList = parseCSV(trimmed);
+  }
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const row = normalizeRow(rawList[i], i);
+    if (row) out.push(row);
+  }
+  if (out.length === 0) throw new Error('No program rows found in file.');
+  return out;
+}
+
+function getMachines(items) {
+  const counts = new Map();
+  for (const it of items) {
+    const m = cleanStr(it.machine);
+    if (!m) continue;
+    counts.set(m, (counts.get(m) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' }))
+    .map(([name, count]) => ({ name, count }));
+}
+
+function buildSharedMap(items) {
+  const counts = new Map();
+  for (const it of items) {
+    const pk = progKey(it.program);
+    if (!pk) continue;
+    const key = cleanStr(it.machine).toLowerCase() + '|' + pk;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return counts;
+}
+
+function getAlphaKey(part) {
+  const s = cleanStr(part).toUpperCase();
+  const m = s.match(/[A-Z0-9]/);
+  if (!m) return '#';
+  const c = m[0];
+  return (c >= '0' && c <= '9') ? '0-9' : c;
+}
+
+function buildSearchBlob(it) {
+  const badge = formatProgBadge(it.program).toLowerCase();
+  const num = normalizeProgNum(it.program);
+  const numStr = num !== null ? (' ' + num + ' o' + num) : '';
+  return (
+    cleanStr(it.part) + ' ' +
+    cleanStr(it.program) + ' ' +
+    badge + numStr + ' ' +
+    cleanStr(it.op) + ' ' +
+    cleanStr(it.machine) + ' ' +
+    cleanStr(it.notes)
+  ).toLowerCase();
+}
+
+function filterItems(items, opts) {
+  const machine = opts.machine || 'ALL';
+  const alpha = opts.alpha || 'ALL';
+  const pins = opts.pins || new Set();
+  const shared = opts.shared || null;
+  const q = cleanStr(opts.query).toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const res = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (machine === 'PINNED') {
+      if (!pins.has(it.id)) continue;
+    } else if (machine !== 'ALL') {
+      if (cleanStr(it.machine) !== machine) continue;
+    }
+    if (shared) {
+      if (cleanStr(it.machine).toLowerCase() !== shared.machineLower) continue;
+      if (progKey(it.program) !== shared.progKey) continue;
+    }
+    if (alpha !== 'ALL') {
+      if (getAlphaKey(it.part) !== alpha) continue;
+    }
+    if (tokens.length > 0) {
+      const blob = it._blob || buildSearchBlob(it);
+      let ok = true;
+      for (let t = 0; t < tokens.length; t++) {
+        const tok = tokens[t];
+        if (blob.indexOf(tok) !== -1) continue;
+        const om = tok.match(/^o?0+(\d+)$/);
+        if (om && blob.indexOf(om[1]) !== -1) continue;
+        ok = false;
+        break;
+      }
+      if (!ok) continue;
+    }
+    res.push(it);
+  }
+  return res;
+}
+
+const MAX_STD_O = 8999;
+
+function findNextFreeO(items, machine, maxGaps) {
+  const gapLimit = maxGaps || 8;
+  const used = new Set();
+  let minUsed = Infinity;
+  let maxUsed = 0;
+  for (const it of items) {
+    if (machine && cleanStr(it.machine) !== machine) continue;
+    const n = normalizeProgNum(it.program);
+    if (n !== null && n >= 1 && n <= MAX_STD_O) {
+      used.add(n);
+      if (n < minUsed) minUsed = n;
+      if (n > maxUsed) maxUsed = n;
+    }
+  }
+  if (used.size === 0) {
+    return { count: 0, minUsed: null, maxUsed: null, nextFree: 1, nextFreeFormatted: 'O0001', gaps: [] };
+  }
+  const start = minUsed <= 10 ? 1 : minUsed;
+  const gaps = [];
+  for (let n = start; n < maxUsed && gaps.length < gapLimit; n++) {
+    if (!used.has(n)) {
+      gaps.push({ num: n, label: formatProgBadge(String(n)) });
+    }
+  }
+  let nextFree = maxUsed < MAX_STD_O ? maxUsed + 1 : null;
+  if (nextFree === null) {
+    for (let n = 1; n <= MAX_STD_O; n++) {
+      if (!used.has(n)) { nextFree = n; break; }
+    }
+  }
+  return {
+    count: used.size,
+    minUsed,
+    maxUsed,
+    nextFree,
+    nextFreeFormatted: nextFree !== null ? formatProgBadge(String(nextFree)) : 'Full (1–8999)',
+    gaps
+  };
+}
+
+function toExportJSON(items) {
+  const clean = items.map(it => ({
+    part: cleanStr(it.part),
+    op: cleanStr(it.op),
+    machine: cleanStr(it.machine),
+    program: cleanStr(it.program),
+    notes: cleanStr(it.notes)
+  }));
+  return JSON.stringify(clean, null, 2);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    normalizeProgNum,
+    formatProgBadge,
+    progKey,
+    parseCSV,
+    normalizeRow,
+    parseImportText,
+    getMachines,
+    buildSharedMap,
+    getAlphaKey,
+    buildSearchBlob,
+    filterItems,
+    findNextFreeO,
+    toExportJSON
+  };
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+
+  const state = {
+    items: [],
+    pins: new Set(),
+    machine: 'ALL',
+    alpha: 'ALL',
+    query: '',
+    shared: null,
+    shown: PAGE_SIZE,
+    editingId: null,
+    clearArmed: false,
+    clearTimer: null,
+    sharedMap: new Map(),
+    filtered: []
+  };
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveState() {
+    const payload = {
+      items: state.items.map(({ id, part, op, machine, program, notes }) => ({ id, part, op, machine, program, notes })),
+      pins: Array.from(state.pins),
+      savedAt: new Date().toISOString()
+    };
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(payload, 'dataset');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (_) {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(payload)); } catch (__) {}
+    }
+  }
+
+  async function loadState() {
+    try {
+      const db = await openDB();
+      const data = await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get('dataset');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (data && Array.isArray(data.items)) return data;
+    } catch (_) {}
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items)) return parsed;
+      }
+    } catch (_) {}
+    return { items: [], pins: [] };
+  }
+
+  async function clearStorage() {
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete('dataset');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (_) {}
+    try { localStorage.removeItem(LS_KEY); } catch (_) {}
+  }
+
+  function showStatus(msg, isErr) {
+    const box = $('statusBox');
+    if (!msg) { box.hidden = true; return; }
+    box.textContent = msg;
+    box.className = 'pf-status' + (isErr ? ' err' : '');
+    box.hidden = false;
+  }
+
+  function indexItems() {
+    for (const it of state.items) it._blob = buildSearchBlob(it);
+    state.sharedMap = buildSharedMap(state.items);
+  }
+
+  function copyText(txt, btn) {
+    const done = () => {
+      if (!btn) return;
+      const orig = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = orig; }, 900);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => {});
+    }
+  }
+
+  function renderMachinesAndAlpha() {
+    const machines = getMachines(state.items);
+    const chips = $('machineChips');
+    chips.innerHTML = '';
+
+    const addChip = (val, label, count) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (state.machine === val ? ' on' : '');
+      b.innerHTML = esc(label) + '<span class="cnt">(' + count + ')</span>';
+      b.addEventListener('click', () => {
+        state.machine = val;
+        state.shared = null;
+        state.shown = PAGE_SIZE;
+        renderAll();
+      });
+      chips.appendChild(b);
+    };
+
+    addChip('ALL', 'All', state.items.length);
+    for (const m of machines) addChip(m.name, m.name, m.count);
+    if (state.pins.size > 0) addChip('PINNED', '★ Pinned', state.pins.size);
+
+    // Datalist for add/edit machine field
+    const dl = $('machineList');
+    dl.innerHTML = machines.map(m => '<option value="' + escAttr(m.name) + '">').join('');
+
+    // Next-free-O machine selector
+    const sel = $('nfoMachine');
+    const prev = sel.value;
+    sel.innerHTML = machines.length
+      ? machines.map(m => '<option value="' + escAttr(m.name) + '">' + esc(m.name) + '</option>').join('')
+      : '<option value="">No machines</option>';
+    if (machines.some(m => m.name === prev)) sel.value = prev;
+    else if (state.machine !== 'ALL' && state.machine !== 'PINNED' && machines.some(m => m.name === state.machine)) sel.value = state.machine;
+    renderNextFreeO();
+
+    // Alpha bar based on current machine filter
+    const scoped = filterItems(state.items, { machine: state.machine, pins: state.pins, alpha: 'ALL', query: '' });
+    const present = new Set();
+    for (const it of scoped) present.add(getAlphaKey(it.part));
+    const letters = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+    const bar = $('alphaBar');
+    bar.innerHTML = '';
+    for (const ch of letters) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const has = ch === 'ALL' || present.has(ch);
+      b.className = 'alpha-btn' + (state.alpha === ch ? ' on' : '') + (!has ? ' dim' : '');
+      b.textContent = ch === 'ALL' ? 'All' : ch;
+      b.addEventListener('click', () => {
+        state.alpha = ch;
+        state.shown = PAGE_SIZE;
+        renderResultsOnly();
+        renderMachinesAndAlpha();
+      });
+      bar.appendChild(b);
+    }
+  }
+
+  function renderNextFreeO() {
+    const m = $('nfoMachine').value;
+    const out = $('nfoOut');
+    if (!m) { out.innerHTML = ''; return; }
+    const info = findNextFreeO(state.items, m, 8);
+    if (info.count === 0) {
+      out.innerHTML = '<div class="nfo-card" style="margin-top:8px"><div class="k">Next free O-number</div><div class="v">O0001</div><div class="s">No numbered programs on ' + esc(m) + ' yet</div></div>';
+      return;
+    }
+    const maxFmt = formatProgBadge(String(info.maxUsed));
+    const minFmt = formatProgBadge(String(info.minUsed));
+    let html = '<div class="nfo-grid">' +
+      '<div class="nfo-card"><div class="k">Next unused</div><div class="v"><span>' + esc(info.nextFreeFormatted) + '</span><button type="button" class="copy-mini" data-copy="' + escAttr(info.nextFreeFormatted) + '">Copy</button></div><div class="s">After highest used</div></div>' +
+      '<div class="nfo-card"><div class="k">Active range</div><div class="v">' + esc(maxFmt) + '</div><div class="s">' + esc(minFmt) + '–' + esc(maxFmt) + ' (' + info.count.toLocaleString() + ' numbered)</div></div>' +
+      '</div>';
+    if (info.gaps.length > 0) {
+      html += '<div style="font-size:.78em;color:var(--muted);margin-top:4px">Unused gaps (tap to copy):</div><div class="gap-list">' +
+        info.gaps.map(g => '<button type="button" class="gap-chip" data-copy="' + escAttr(g.label) + '">' + esc(g.label) + '</button>').join('') +
+        '</div>';
+    }
+    out.innerHTML = html;
+    out.querySelectorAll('[data-copy]').forEach(btn => {
+      btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy'), btn));
+    });
+  }
+
+  function renderResultsOnly() {
+    state.filtered = filterItems(state.items, {
+      machine: state.machine,
+      alpha: state.alpha,
+      pins: state.pins,
+      shared: state.shared,
+      query: state.query
+    });
+
+    const total = state.filtered.length;
+    const slice = state.filtered.slice(0, state.shown);
+    $('countText').textContent = total === state.items.length
+      ? total.toLocaleString() + ' programs'
+      : total.toLocaleString() + ' of ' + state.items.length.toLocaleString() + ' programs';
+
+    if (state.shared) {
+      $('sharedTagTxt').textContent = 'Shared: ' + state.shared.label;
+      $('sharedTag').hidden = false;
+    } else {
+      $('sharedTag').hidden = true;
+    }
+
+    const list = $('progList');
+    list.innerHTML = '';
+
+    if (total === 0) {
+      list.innerHTML = '<div class="no-match">No matching programs. Try clearing a filter or search term.</div>';
+      $('btnMore').hidden = true;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const it of slice) {
+      const card = document.createElement('article');
+      card.className = 'prog-row';
+
+      const top = document.createElement('div');
+      top.className = 'prog-top';
+
+      const badge = formatProgBadge(it.program);
+      const oBtn = document.createElement('button');
+      oBtn.type = 'button';
+      oBtn.className = 'o-pill';
+      oBtn.title = 'Tap to copy program number';
+      oBtn.textContent = badge;
+      oBtn.addEventListener('click', () => copyText(badge, oBtn));
+      top.appendChild(oBtn);
+
+      if (it.machine) {
+        const mp = document.createElement('span');
+        mp.className = 'm-pill';
+        mp.textContent = it.machine;
+        top.appendChild(mp);
+      }
+
+      if (it.op) {
+        const op = document.createElement('span');
+        op.className = 'op-pill';
+        op.textContent = it.op;
+        top.appendChild(op);
+      }
+
+      const pk = progKey(it.program);
+      const sKey = cleanStr(it.machine).toLowerCase() + '|' + pk;
+      const shCount = pk ? (state.sharedMap.get(sKey) || 0) : 0;
+      if (shCount > 1) {
+        const shBtn = document.createElement('button');
+        shBtn.type = 'button';
+        shBtn.className = 'sh-pill';
+        shBtn.textContent = '×' + shCount + ' shared';
+        shBtn.addEventListener('click', () => {
+          state.shared = { machineLower: cleanStr(it.machine).toLowerCase(), progKey: pk, label: (it.machine ? it.machine + ' ' : '') + badge };
+          state.shown = PAGE_SIZE;
+          renderResultsOnly();
+        });
+        top.appendChild(shBtn);
+      }
+
+      const acts = document.createElement('div');
+      acts.className = 'row-acts';
+
+      const pinned = state.pins.has(it.id);
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'icon-btn' + (pinned ? ' pin-on' : '');
+      pinBtn.ariaLabel = pinned ? 'Unpin job' : 'Pin job';
+      pinBtn.textContent = pinned ? '★' : '☆';
+      pinBtn.addEventListener('click', () => {
+        if (state.pins.has(it.id)) state.pins.delete(it.id);
+        else state.pins.add(it.id);
+        saveState();
+        renderAll();
+      });
+      acts.appendChild(pinBtn);
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'icon-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => openEditor(it));
+      acts.appendChild(editBtn);
+
+      top.appendChild(acts);
+      card.appendChild(top);
+
+      const partEl = document.createElement('div');
+      partEl.className = 'prog-part';
+      partEl.textContent = it.part || '(No part number)';
+      card.appendChild(partEl);
+
+      if (it.notes) {
+        const notesEl = document.createElement('div');
+        notesEl.className = 'prog-notes';
+        notesEl.textContent = it.notes;
+        card.appendChild(notesEl);
+      }
+
+      frag.appendChild(card);
+    }
+    list.appendChild(frag);
+
+    const remaining = total - slice.length;
+    const moreBtn = $('btnMore');
+    if (remaining > 0) {
+      moreBtn.textContent = 'Show more (' + remaining.toLocaleString() + ' remaining)';
+      moreBtn.hidden = false;
+    } else {
+      moreBtn.hidden = true;
+    }
+  }
+
+  function renderAll() {
+    const hasData = state.items.length > 0;
+    $('emptyState').hidden = hasData;
+    $('toolbar').hidden = !hasData;
+    $('workspace').hidden = !hasData;
+    if (!hasData) return;
+    renderMachinesAndAlpha();
+    renderResultsOnly();
+  }
+
+  function openEditor(item) {
+    state.editingId = item ? item.id : null;
+    $('editTitle').textContent = item ? 'Edit job' : 'Add job';
+    $('fPart').value = item ? item.part : '';
+    $('fMachine').value = item ? item.machine : (state.machine !== 'ALL' && state.machine !== 'PINNED' ? state.machine : '');
+    $('fProgram').value = item ? item.program : '';
+    $('fOp').value = item ? item.op : '';
+    $('fNotes').value = item ? item.notes : '';
+    $('btnDeleteJob').hidden = !item;
+    $('editPanel').hidden = false;
+    $('fPart').focus();
+  }
+
+  function closeEditor() {
+    $('editPanel').hidden = true;
+    state.editingId = null;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function escAttr(s) { return esc(s); }
+
+  function triggerImport() {
+    $('fileIn').value = '';
+    $('fileIn').click();
+  }
+
+  $('btnImportEmpty').addEventListener('click', triggerImport);
+  $('btnImportTop').addEventListener('click', triggerImport);
+  $('btnAddEmpty').addEventListener('click', () => openEditor(null));
+  $('btnAddTop').addEventListener('click', () => openEditor(null));
+  $('btnCancelJob').addEventListener('click', closeEditor);
+
+  $('btnSaveJob').addEventListener('click', async () => {
+    const part = cleanStr($('fPart').value);
+    const machine = cleanStr($('fMachine').value);
+    const program = cleanStr($('fProgram').value);
+    const op = cleanStr($('fOp').value);
+    const notes = cleanStr($('fNotes').value);
+    if (!part && !program) {
+      showStatus('Enter at least a part number or program number.', true);
+      return;
+    }
+    if (state.editingId) {
+      const idx = state.items.findIndex(x => x.id === state.editingId);
+      if (idx !== -1) state.items[idx] = { id: state.editingId, part, op, machine, program, notes };
+    } else {
+      state.items.unshift({
+        id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        part, op, machine, program, notes
+      });
+    }
+    indexItems();
+    await saveState();
+    closeEditor();
+    showStatus('Saved locally.', false);
+    renderAll();
+  });
+
+  $('btnDeleteJob').addEventListener('click', async () => {
+    if (!state.editingId) return;
+    state.items = state.items.filter(x => x.id !== state.editingId);
+    state.pins.delete(state.editingId);
+    indexItems();
+    await saveState();
+    closeEditor();
+    showStatus('Job removed from local list.', false);
+    renderAll();
+  });
+
+  $('fileIn').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const rows = parseImportText(text);
+      state.items = rows;
+      state.pins = new Set();
+      state.machine = 'ALL';
+      state.alpha = 'ALL';
+      state.query = '';
+      state.shared = null;
+      state.shown = PAGE_SIZE;
+      $('searchIn').value = '';
+      $('btnClearSearch').hidden = true;
+      indexItems();
+      await saveState();
+      const mCount = getMachines(state.items).length;
+      showStatus('Loaded ' + state.items.length.toLocaleString() + ' programs across ' + mCount + ' machine' + (mCount === 1 ? '' : 's') + ' (saved locally on this device).', false);
+      renderAll();
+    } catch (err) {
+      showStatus('Import failed: ' + (err && err.message ? err.message : 'invalid file'), true);
+    }
+  });
+
+  $('btnExport').addEventListener('click', () => {
+    const json = toExportJSON(state.items);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const day = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = 'programs-backup-' + day + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus('Exported ' + state.items.length.toLocaleString() + ' programs to JSON.', false);
+  });
+
+  $('btnClear').addEventListener('click', async () => {
+    const btn = $('btnClear');
+    if (!state.clearArmed) {
+      state.clearArmed = true;
+      btn.classList.add('armed');
+      btn.textContent = 'Tap again to clear';
+      clearTimeout(state.clearTimer);
+      state.clearTimer = setTimeout(() => {
+        state.clearArmed = false;
+        btn.classList.remove('armed');
+        btn.textContent = 'Clear local data';
+      }, 4000);
+      return;
+    }
+    clearTimeout(state.clearTimer);
+    state.clearArmed = false;
+    btn.classList.remove('armed');
+    btn.textContent = 'Clear local data';
+    state.items = [];
+    state.pins = new Set();
+    state.machine = 'ALL';
+    state.alpha = 'ALL';
+    state.query = '';
+    state.shared = null;
+    await clearStorage();
+    closeEditor();
+    showStatus('Local program list cleared from this device.', false);
+    renderAll();
+  });
+
+  let searchTimer = null;
+  $('searchIn').addEventListener('input', e => {
+    const v = e.target.value;
+    $('btnClearSearch').hidden = !v;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.query = v;
+      state.shown = PAGE_SIZE;
+      renderResultsOnly();
+    }, 90);
+  });
+
+  $('btnClearSearch').addEventListener('click', () => {
+    $('searchIn').value = '';
+    $('btnClearSearch').hidden = true;
+    state.query = '';
+    state.shown = PAGE_SIZE;
+    renderResultsOnly();
+    $('searchIn').focus();
+  });
+
+  $('btnClearShared').addEventListener('click', () => {
+    state.shared = null;
+    state.shown = PAGE_SIZE;
+    renderResultsOnly();
+  });
+
+  $('nfoMachine').addEventListener('change', renderNextFreeO);
+
+  $('btnMore').addEventListener('click', () => {
+    state.shown += PAGE_SIZE;
+    renderResultsOnly();
+  });
+
+  loadState().then(data => {
+    state.items = (data.items || []).map((r, i) => normalizeRow(r, i)).filter(Boolean);
+    state.pins = new Set(data.pins || []);
+    indexItems();
+    renderAll();
+  });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>
