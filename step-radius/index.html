@@ -81,7 +81,8 @@ function solve(i){
  }else{
   Re=R+cv*r;
   if(type==="concave"&&!(R>r))throw"Concave fillet: radius R must be more than nose radius r";
-  if(type==="concave"&&!full&&dzArc<=r+EPS)throw"Nose hits Z shoulder before the arc starts (arc ΔZ "+W(dzArc)+" ≤ nose radius r "+W(r)+")";
+  if(type==="concave"&&!full&&tang==="cyl"&&dzArc<=r+EPS)throw"Nose hits Z shoulder before the arc starts (arc ΔZ "+W(dzArc)+" ≤ nose radius r "+W(r)+")";
+  if(type==="concave"&&!full&&tang==="face"&&h<=r+EPS)throw"Nose hits Z shoulder before the arc starts (step h "+W(h)+" ≤ nose radius r "+W(r)+")";
   const off=P=>[C[0]+(P[0]-C[0])*Re/R,C[1]+(P[1]-C[1])*Re/R];
   let ncs;
   const startOnFace=(full&&type==="convex"&&!!straight)||(type==="convex"&&startm==="face");
@@ -142,7 +143,7 @@ function setMode(){
  const showExit=g40&&type==="concave"&&tang==="cyl";
  const showStart=g40&&type==="convex";
  const xl=$("xl"), xm=$("xm"), prev=xm.value;
- if(showExit){$("xcap").textContent="Exit mode";xm.innerHTML='<option value="face">Into flat shoulder face (stop at Z shoulder)</option><option value="open">Open sharp corner (roll onto ØD)</option>';xl.hidden=false;if(prev==="open"||prev==="face")xm.value=prev}
+ if(showExit){$("xcap").textContent="Exit mode";xm.innerHTML='<option value="face">Into flat shoulder face (stop at Z shoulder)</option><option value="open">Open sharp corner (roll onto target Ø)</option>';xl.hidden=false;if(prev==="open"||prev==="face")xm.value=prev}
  else if(showStart){$("xcap").textContent="Start mode";xm.innerHTML='<option value="cyl">From cylinder (no gouge)</option><option value="face">From open front face</option>';xl.hidden=false;if(prev==="cyl"||prev==="face")xm.value=prev}
  else xl.hidden=true;
 }

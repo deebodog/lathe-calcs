@@ -117,8 +117,10 @@ assert.throws(()=>solve(Object.assign({},B,{comp:"g40",type:"concave",r:4.5})),/
  assert.throws(()=>solve(Object.assign({},B,{d:56-2*h,comp:"g40",type:"concave",side:"id"})),/Nose hits Z shoulder/);n++;
  ok(solve(Object.assign({},B,{d:56-2*h,type:"concave"})).prog.length>0,"theoretical OK when BC<r");
 }
-// tangent to face concave: arc ΔZ = 1.354 < r 1.5 -> guard
-assert.throws(()=>solve(Object.assign({},B,{tang:"face",comp:"g40",type:"concave",r:1.5})),/Nose hits Z shoulder/);n++;
+// Pixel repro: tang=face concave d=50 D=54 R=4 Z=-40 r=0.8 (dzArc=0.536 < r, but h=2 > r -> valid, Z-39.766)
+eq(P({d:50,D:54,R:4,Z:-40,tang:"face",comp:"g40",type:"concave",r:0.8}),"G01 X50.000 Z-39.766\nG02 X52.400 Z-40.000 R3.200\nG01 X54.000 Z-40.000","Pixel tang=face concave valid");
+// tangent to face concave: h <= r -> guard (d=50, D=51.6 -> h=0.8 <= r=0.8)
+assert.throws(()=>solve(Object.assign({},B,{d:50,D:51.6,tang:"face",comp:"g40",type:"concave",r:0.8})),/Nose hits Z shoulder/);n++;
 // convex G40 allowed with r >= R
 ok(P({comp:"g40",type:"convex",r:4}).length>0);
 
