@@ -1,0 +1,230 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Partial Step Radius Calculator</title>
+<link rel="stylesheet" href="app.css">
+<style>#diag[hidden],#res[hidden]{display:none!important}#svg{width:100%;height:auto;display:block;background:#fff;border-radius:8px}</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
+<header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Adam's Partial Step Radius</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div><img class="dti-dial" src="dti-dial.svg" alt="Mitutoyo 1 µm DTI"></header>
+<div class="g">
+<label>Units <select id="u"><option value="mm" selected>mm</option><option value="inch">inch</option></select></label>
+<label>Mode <select id="side"><option value="od" selected>OD (Tip 3)</option><option value="id">ID (Tip 2)</option></select></label>
+<label>Arc type <select id="type"><option value="concave" selected>Concave fillet (R − r)</option><option value="convex">Convex blend (R + r)</option></select></label>
+<label>Tangent to <select id="tang"><option value="cyl" selected>Cylinder</option><option value="face">Shoulder face</option></select></label>
+<label>Small diameter d<input id="d" type="number" inputmode="decimal" step="any"></label>
+<label>Large diameter D<input id="D" type="number" inputmode="decimal" step="any"></label>
+<label>Radius R<input id="R" type="number" inputmode="decimal" step="any"></label>
+<label>Shoulder Z<input id="Z" type="number" inputmode="decimal" step="any"></label>
+<label class="f">Compensation <select id="comp"><option value="comp" selected>G41 / G42 (theoretical)</option><option value="g40">G40 Manual TNR</option></select></label>
+<label id="rl" hidden>Nose radius r<input id="r" type="number" inputmode="decimal" step="any"></label>
+<label id="xl" class="f" hidden><span id="xcap">Exit mode</span> <select id="xm"></select></label>
+<label>Arc format <select id="fmt"><option value="r" selected>R</option><option value="ik">I / K (radial incremental)</option></select></label>
+<label>Controller <select id="ctrl"><option value="fanuc" selected>Fanuc</option><option value="haas">Haas</option></select></label>
+</div>
+<div class="btns"><button type="button" id="clr">Clear</button></div>
+<div id="err"></div>
+<div class="out" id="out" hidden>
+<div><span>h (radial step)</span><b id="ho">–</b></div>
+<div><span>ΔZ arc</span><b id="zo">–</b></div>
+<div><span>Z start</span><b id="so">–</b></div>
+</div>
+<div id="note" class="note" hidden></div>
+<div id="res" hidden></div>
+<div id="diag" hidden>
+<svg id="svg" viewBox="0 0 320 260" aria-label="Partial step radius"></svg>
+<p class="n" id="diagcap">Z across (front to the right, chuck to the left), X up. Blue = part profile. Purple dot = arc centre, dashed = radius. Red markers = Z start and Z shoulder. Orange dashed = tool nose path (G40).</p>
+</div>
+<script>
+const W=v=>{let x=Math.round(Math.abs(v)*1000+1e-9)/1000;if(x===0)x=0;const s=x.toFixed(3);return (v<0&&x!==0?"-":"")+s};
+function num(v){if(v==null||v==="")return NaN;if(typeof v==="number")return v;return Number(String(v).trim().replace(/[−–—]/g,"-"))}
+const EPS=1e-9;
+function ang(C,P){return Math.atan2(P[1]-C[1],P[0]-C[0])}
+function sweep(C,S,E){let a=ang(C,E)-ang(C,S);while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
+function onSweep(C,S,E,P){const tot=sweep(C,S,E);let a=ang(C,P)-ang(C,S);if(tot>0){while(a<0)a+=2*Math.PI}else{while(a>0)a-=2*Math.PI}return tot>0?(a>=-1e-7&&a<=tot+1e-7):(a<=1e-7&&a>=tot-1e-7)}
+function gdir(C,S,E){const vz1=S[1]-C[1],vp1=S[0]-C[0],vz2=E[1]-C[1],vp2=E[0]-C[0];const cr=vz1*vp2-vp1*vz2;return cr<0?"G02":"G03"}
+function solve(i){
+ const side=i.side==="id"?"id":"od", type=i.type==="convex"?"convex":"concave", tang=i.tang==="face"?"face":"cyl";
+ const g40=i.comp==="g40", fmt=i.fmt==="ik"?"ik":"r", ctrl=i.ctrl==="haas"?"haas":"fanuc", units=i.units==="inch"?"inch":"mm";
+ const d=num(i.d), D=num(i.D), R=num(i.R); let Zs=num(i.Z);
+ if(!(d>0))throw"Small diameter d must be more than 0";
+ if(!(D>0))throw"Large diameter D must be more than 0";
+ if(!(D>d))throw"Large diameter D must be more than small diameter d";
+ if(!(R>0))throw"Radius R must be more than 0";
+ if(!isFinite(Zs))throw"Shoulder Z is required";
+ if(Zs>0)Zs=-Zs;
+ let r=0;
+ if(g40){r=num(i.r);if(!isFinite(r)||!(r>0))throw"Nose radius r must be more than 0"}
+ const exit=i.exit==="open"?"open":"face", startm=i.start==="face"?"face":"cyl";
+ const q=side==="od"?1:-1, cv=type==="concave"?-1:1;
+ const rd=d/2, rD=D/2, h=(D-d)/2;
+ const front=side==="od"?rd:rD, back=side==="od"?rD:rd;
+ const full=h>=R-EPS;
+ let C,S,E,backKind,straight=null,dzArc;
+ if(full){
+  if(type==="concave"){C=[front+q*R,Zs+R];S=[front,Zs+R];E=[front+q*R,Zs];backKind="face";if(h>R+EPS)straight=[back,Zs]}
+  else{C=[back-q*R,Zs];S=[back-q*R,Zs+R];E=[back,Zs];backKind="cyl";if(h>R+EPS)straight=[front,Zs+R]}
+  dzArc=R;
+ }else if(tang==="cyl"){
+  const BC=Math.sqrt(R*R-(R-h)*(R-h));dzArc=BC;
+  if(type==="concave"){C=[front+q*R,Zs+BC];S=[front,Zs+BC];E=[back,Zs];backKind="cornerface"}
+  else{C=[back-q*R,Zs];S=[front,Zs+BC];E=[back,Zs];backKind="cyl"}
+ }else{
+  const dzf=R-Math.sqrt(R*R-h*h);dzArc=dzf;
+  if(type==="concave"){C=[back,Zs+R];S=[front,Zs+R-Math.sqrt(R*R-h*h)];E=[back,Zs];backKind="face"}
+  else{C=[front,Zs-R];S=[front,Zs];E=[back,Zs-dzf];backKind="cornercyl"}
+ }
+ const zStart=S[1], zEnd=E[1];
+ const segs=[];
+ const tipShift=P=>g40?[P[0]-q*r,P[1]-r]:[P[0],P[1]];
+ let Re=R;
+ if(!g40){
+  if(full&&type==="convex"&&straight)segs.push({k:"line",a:straight,b:S});
+  segs.push({k:"arc",a:S,b:E,c:C,R:R});
+  if(straight&&type==="concave")segs.push({k:"line",a:E,b:straight});
+ }else{
+  Re=R+cv*r;
+  if(type==="concave"&&!(R>r))throw"Concave fillet: radius R must be more than nose radius r";
+  if(type==="concave"&&!full&&dzArc<=r+EPS)throw"Nose hits Z shoulder before the arc starts (arc ΔZ "+W(dzArc)+" ≤ nose radius r "+W(r)+")";
+  const off=P=>[C[0]+(P[0]-C[0])*Re/R,C[1]+(P[1]-C[1])*Re/R];
+  let ncs;
+  const startOnFace=(full&&type==="convex")||(!full&&tang==="face"&&type==="convex")||(!full&&tang==="cyl"&&type==="convex"&&startm==="face");
+  if(startOnFace)ncs=off(S);
+  else{
+   const pl=S[0]+q*r, dpp=pl-C[0], v=Re*Re-dpp*dpp;
+   if(v< -1e-9)throw"Nose path along the start cylinder does not meet the arc";
+   const dz=Math.sqrt(Math.max(0,v));
+   const cands=[[pl,C[1]+dz],[pl,C[1]-dz]].filter(P=>onSweep(C,S,E,P));
+   if(!cands.length){const o=off(S);if(Math.abs(o[0]-pl)<1e-7)ncs=o;else throw"Nose path along the start cylinder does not meet the arc"}
+   else ncs=cands[0];
+  }
+  if(full&&type==="convex"&&straight)segs.push({k:"line",a:[straight[0]-q*r,Zs+R],b:tipShift(ncs)});
+  const ts=tipShift(ncs);
+  if(backKind==="cyl"){
+   const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
+  }else if(backKind==="face"){
+   const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
+   if(exit==="open"&&!full&&tang==="face")segs.push({k:"arc",a:tipShift(nce),b:tipShift([E[0]+q*r,E[1]]),c:tipShift(E),R:r,roll:true});
+   else segs.push({k:"line",a:tipShift(nce),b:[back,Zs]});
+  }else if(backKind==="cornerface"){
+   if(exit==="open"){
+    const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
+    segs.push({k:"arc",a:tipShift(nce),b:tipShift([E[0]+q*r,E[1]]),c:tipShift(E),R:r,roll:true});
+   }else{
+    const zz=Zs+r, dz=zz-C[1], v=Re*Re-dz*dz;
+    if(v< -1e-7)throw"Nose cannot reach the shoulder face";
+    const nce=[C[0]-q*Math.sqrt(Math.max(0,v)),zz];
+    segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
+    segs.push({k:"line",a:tipShift(nce),b:[back,Zs]});
+   }
+  }else if(backKind==="cornercyl"){
+   const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
+   segs.push({k:"arc",a:tipShift(nce),b:tipShift([E[0]+q*r,E[1]]),c:tipShift(E),R:r,roll:true});
+  }
+ }
+ for(const s of segs){if(s.k==="arc")s.g=gdir(s.c,s.a,s.b)}
+ const X=p=>W(2*p);
+ const lines=[];
+ lines.push("G01 X"+X(segs[0].a[0])+" Z"+W(segs[0].a[1]));
+ for(const s of segs){
+  if(s.k==="line"){if(Math.abs(s.a[0]-s.b[0])<1e-9&&Math.abs(s.a[1]-s.b[1])<1e-9)continue;lines.push("G01 X"+X(s.b[0])+" Z"+W(s.b[1]))}
+  else{
+   let t=s.g+" X"+X(s.b[0])+" Z"+W(s.b[1]);
+   const I=s.c[0]-s.a[0], K=s.c[1]-s.a[1];
+   t+=fmt==="ik"?" I"+W(I)+" K"+W(K):" R"+W(s.R);
+   lines.push(t);s.I=I;s.K=K;
+  }
+ }
+ return{side,type,tang,g40,fmt,ctrl,units,d,D,R,Zs,r,h,dzArc,full,C,S,E,zStart,zEnd,straight,segs,prog:lines.join("\n"),Re,exit,startm,back,front,q};
+}
+if(typeof module!=="undefined")module.exports={solve,W};
+else{
+const $=id=>document.getElementById(id);
+function copyText(t,b){const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)};const fb=()=>{const a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.position="fixed";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy")}finally{document.body.removeChild(a)}done()};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fb);else fb()}
+function setMode(){
+ const g40=$("comp").value==="g40", type=$("type").value, tang=$("tang").value;
+ $("rl").hidden=!g40;
+ const showExit=g40&&type==="concave"&&tang==="cyl";
+ const showStart=g40&&type==="convex"&&tang==="cyl";
+ const xl=$("xl"), xm=$("xm"), prev=xm.value;
+ if(showExit){$("xcap").textContent="Exit mode";xm.innerHTML='<option value="face">Into flat shoulder face (stop at Z shoulder)</option><option value="open">Open sharp corner (roll onto ØD)</option>';xl.hidden=false;if(prev==="open"||prev==="face")xm.value=prev}
+ else if(showStart){$("xcap").textContent="Start mode";xm.innerHTML='<option value="cyl">From cylinder (d)</option><option value="face">From front face</option>';xl.hidden=false;if(prev==="cyl"||prev==="face")xm.value=prev}
+ else xl.hidden=true;
+}
+function inputs(){const xm=$("xm").value;return{units:$("u").value,side:$("side").value,type:$("type").value,tang:$("tang").value,d:$("d").value,D:$("D").value,R:$("R").value,Z:$("Z").value,comp:$("comp").value,r:$("r").value,fmt:$("fmt").value,ctrl:$("ctrl").value,exit:xm,start:xm}}
+function save(){try{const o=inputs();o.xm=$("xm").value;localStorage.setItem("stepradius",JSON.stringify(o))}catch(e){}}
+function arcPts(c,a,b,rad,n){const a0=Math.atan2(a[0]-c[0],a[1]-c[1]),a1=Math.atan2(b[0]-c[0],b[1]-c[1]);let dd=a1-a0;while(dd>Math.PI)dd-=2*Math.PI;while(dd<-Math.PI)dd+=2*Math.PI;const o=[];for(let k=0;k<=n;k++){const t=a0+dd*k/n;o.push([c[0]+rad*Math.sin(t),c[1]+rad*Math.cos(t)])}return o}
+function draw(q){
+ const s=$("svg"),box=$("diag");if(!q){s.innerHTML="";box.hidden=true;return}box.hidden=false;
+ const id=q.side==="id";
+ const pts=[q.S,q.E,q.C];if(q.straight)pts.push(q.straight);
+ for(const g of q.segs){pts.push(g.a);pts.push(g.b)}
+ const zs=pts.map(p=>p[1]), ps=pts.map(p=>p[0]);
+ let zmin=Math.min.apply(null,zs.concat([q.Zs]))-Math.max(q.R*0.6,1), zmax=Math.max.apply(null,zs)+Math.max(q.R*0.8,1.5);
+ let pLo=Math.min.apply(null,ps.concat([q.d/2,q.D/2])), pHi=Math.max.apply(null,ps.concat([q.d/2,q.D/2]));
+ const pad=Math.max((pHi-pLo)*0.35,q.R*0.4,0.8);pLo-=pad;pHi+=pad;
+ const L=34,Rr=306,T=22,B=214;
+ const sc=Math.min((Rr-L)/(zmax-zmin),(B-T)/(pHi-pLo));
+ const px=z=>L+(z-zmin)*sc, py=p=>B-(p-pLo)*sc;
+ const f=v=>v.toFixed(1);
+ const ext=Math.max(q.R*0.9,1.2), fr=q.front, bk=q.back;
+ const profPts=[];
+ if(q.full&&q.type==="convex"&&q.straight){profPts.push([fr,q.straight[1]+ext]);profPts.push(q.straight)}
+ else profPts.push([fr,q.S[1]+ext]);
+ profPts.push(q.S);
+ for(const p of arcPts(q.C,q.S,q.E,q.R,32))profPts.push(p);
+ if(q.straight&&q.type==="concave")profPts.push(q.straight);
+ profPts.push([bk,q.E[1]-ext]);
+ const matP=id?pHi:pLo;
+ let dpath="M"+f(px(profPts[0][1]))+" "+f(py(matP));
+ for(const p of profPts)dpath+=" L"+f(px(p[1]))+" "+f(py(p[0]));
+ dpath+=" L"+f(px(profPts[profPts.length-1][1]))+" "+f(py(matP))+"Z";
+ let h='<path d="'+dpath+'" fill="#bbdefb" stroke="#1565c0" stroke-width="2"/>';
+ h+='<circle cx="'+f(px(q.C[1]))+'" cy="'+f(py(q.C[0]))+'" r="3" fill="#6a1b9a"/>';
+ h+='<line x1="'+f(px(q.C[1]))+'" y1="'+f(py(q.C[0]))+'" x2="'+f(px(q.E[1]))+'" y2="'+f(py(q.E[0]))+'" stroke="#6a1b9a" stroke-dasharray="4 3"/>';
+ h+='<text x="'+f(px(q.C[1])+6)+'" y="'+f(py(q.C[0])-5)+'" font-size="10" fill="#6a1b9a">R '+W(q.R)+'</text>';
+ if(q.g40){
+  let nd="";
+  q.segs.forEach((g,ix)=>{
+   if(ix===0)nd+="M"+f(px(g.a[1]))+" "+f(py(g.a[0]));
+   if(g.k==="line")nd+=" L"+f(px(g.b[1]))+" "+f(py(g.b[0]));
+   else for(const p of arcPts(g.c,g.a,g.b,g.R,24))nd+=" L"+f(px(p[1]))+" "+f(py(p[0]));
+  });
+  h+='<path d="'+nd+'" fill="none" stroke="#ef6c00" stroke-width="1.6" stroke-dasharray="5 3"/>';
+ }
+ const vline=(z,col)=>{const x=px(z);return '<line x1="'+f(x)+'" y1="'+(T-6)+'" x2="'+f(x)+'" y2="'+(B+6)+'" stroke="'+col+'" stroke-dasharray="3 3" stroke-width="1"/>'};
+ const lab=(x,yy,txt,col,anc)=>'<text x="'+f(x)+'" y="'+yy+'" font-size="10" fill="'+col+'" text-anchor="'+anc+'">'+txt+'</text>';
+ if(Math.abs(q.zStart-q.Zs)<1e-9){h+=vline(q.Zs,"#c62828")+lab(px(q.Zs),252,"Z start = Z shoulder "+W(q.Zs),"#c62828","middle")}
+ else{
+  const xs=px(q.zStart), xe=px(q.Zs);
+  h+=vline(q.zStart,"#c62828")+vline(q.Zs,"#b71c1c");
+  if(Math.abs(xs-xe)<150){
+   h+=lab(Math.min(xe+34,314),252,"Z shoulder "+W(q.Zs),"#b71c1c","end");
+   h+=lab(Math.min(Math.max(xs-30,60),314),13,"Z start "+W(q.zStart),"#c62828","start");
+  }else{
+   h+=lab(xe,252,"Z shoulder "+W(q.Zs),"#b71c1c","middle")+lab(xs,252,"Z start "+W(q.zStart),"#c62828","middle");
+  }
+ }
+ const dFront=q.front, dBack=q.back;
+ h+='<text x="316" y="'+f(py(dFront)+(id?12:-5))+'" font-size="9" fill="#1565c0" text-anchor="end">Ø'+W(2*dFront)+'</text>';
+ h+='<text x="4" y="'+f(py(dBack)+(id?12:-5))+'" font-size="9" fill="#1565c0" text-anchor="start">Ø'+W(2*dBack)+'</text>';
+ s.innerHTML=h;
+}
+function calc(){
+ $("err").textContent="";
+ try{
+  const q=solve(inputs());
+  $("out").hidden=false;$("ho").textContent=W(q.h);$("zo").textContent=W(q.dzArc);$("so").textContent=W(q.zStart);
+  const note=$("note");
+  if(q.full){note.hidden=false;note.textContent="Full 90° arc — radial step h ≥ R, straight face added"}else note.hidden=true;
+  const label="Rear-turret (Fanuc / Haas)"+(q.ctrl==="haas"?" · Haas":" · Fanuc");
+  $("res").hidden=false;
+  $("res").innerHTML='<div class="n"><b>'+label+"</b> · "+(q.g40?"G40 manual TNR, r "+W(q.r):"G41 / G42 theoretical")+" · "+q.units+'</div><pre id="prog">'+q.prog+'</pre><button type="button" id="copy">Copy</button>';
+  $("copy").onclick=()=>copyText(q.prog,$("copy"));
+  draw(q);save();
+ }catch(e){$("err").textContent=typeof e==="string"?e:String(e);$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;$("note").hidden=true;draw(null)}
+}
+$("clr").onclick=()=>{["d","D","R","Z","r"].forEach(k=>$(k).value="");$("u").value="mm";$("side").value="od";$("type").value="concave";$("tang").value="cyl";$("comp").value="comp";$("fmt").value="r";$("ctrl").value="fanuc";setMode();$("err").textContent="";$("res").innerHTML="";$("res").hidden=true;$("out").hidden=true;$("note").hidden=true;draw(null);try{localStorage.removeItem("stepradius")}catch(e){}};
+["u","side","type","tang","comp","fmt","ctrl","xm"].forEach(k=>$(k).onchange=()=>{setMode();calc()});
+["d","D","R","Z","r"].forEach(k=>$(k).oninput=calc);
+$("d").value=50;$("D").value=56;$("R").value=4;$("Z").value=-40;$("r").value=0.8;
+try{const s=JSON.parse(localStorage.getItem("stepradius")||"null");if(s){["u","side","type","tang","comp","fmt","ctrl"].forEach(k=>{if(s[k])$(k).value=s[k]});["d","D","R","Z","r"].forEach(k=>{if(s[k]!=null)$(k).value=s[k]});setMode();if(s.xm)$("xm").value=s.xm}}catch(e){}
+setMode();calc();
+}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
