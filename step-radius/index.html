@@ -84,7 +84,7 @@ function solve(i){
   if(type==="concave"&&!full&&dzArc<=r+EPS)throw"Nose hits Z shoulder before the arc starts (arc ΔZ "+W(dzArc)+" ≤ nose radius r "+W(r)+")";
   const off=P=>[C[0]+(P[0]-C[0])*Re/R,C[1]+(P[1]-C[1])*Re/R];
   let ncs;
-  const startOnFace=(full&&type==="convex")||(!full&&tang==="face"&&type==="convex")||(!full&&tang==="cyl"&&type==="convex"&&startm==="face");
+  const startOnFace=(full&&type==="convex"&&!!straight)||(type==="convex"&&startm==="face");
   if(startOnFace)ncs=off(S);
   else{
    const pl=S[0]+q*r, dpp=pl-C[0], v=Re*Re-dpp*dpp;
@@ -94,14 +94,13 @@ function solve(i){
    if(!cands.length){const o=off(S);if(Math.abs(o[0]-pl)<1e-7)ncs=o;else throw"Nose path along the start cylinder does not meet the arc"}
    else ncs=cands[0];
   }
-  if(full&&type==="convex"&&straight)segs.push({k:"line",a:[straight[0]-q*r,Zs+R],b:tipShift(ncs)});
+  if(full&&type==="convex"&&straight)segs.push({k:"line",a:[startm==="face"?straight[0]-q*r:straight[0],Zs+R],b:tipShift(ncs)});
   const ts=tipShift(ncs);
   if(backKind==="cyl"){
    const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
   }else if(backKind==="face"){
    const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
-   if(exit==="open"&&!full&&tang==="face")segs.push({k:"arc",a:tipShift(nce),b:tipShift([E[0]+q*r,E[1]]),c:tipShift(E),R:r,roll:true});
-   else segs.push({k:"line",a:tipShift(nce),b:[back,Zs]});
+   segs.push({k:"line",a:tipShift(nce),b:[back,Zs]});
   }else if(backKind==="cornerface"){
    if(exit==="open"){
     const nce=off(E);segs.push({k:"arc",a:ts,b:tipShift(nce),c:tipShift(C),R:Re});
@@ -141,13 +140,13 @@ function setMode(){
  const g40=$("comp").value==="g40", type=$("type").value, tang=$("tang").value;
  $("rl").hidden=!g40;
  const showExit=g40&&type==="concave"&&tang==="cyl";
- const showStart=g40&&type==="convex"&&tang==="cyl";
+ const showStart=g40&&type==="convex";
  const xl=$("xl"), xm=$("xm"), prev=xm.value;
  if(showExit){$("xcap").textContent="Exit mode";xm.innerHTML='<option value="face">Into flat shoulder face (stop at Z shoulder)</option><option value="open">Open sharp corner (roll onto ØD)</option>';xl.hidden=false;if(prev==="open"||prev==="face")xm.value=prev}
- else if(showStart){$("xcap").textContent="Start mode";xm.innerHTML='<option value="cyl">From cylinder (d)</option><option value="face">From front face</option>';xl.hidden=false;if(prev==="cyl"||prev==="face")xm.value=prev}
+ else if(showStart){$("xcap").textContent="Start mode";xm.innerHTML='<option value="cyl">From cylinder (no gouge)</option><option value="face">From open front face</option>';xl.hidden=false;if(prev==="cyl"||prev==="face")xm.value=prev}
  else xl.hidden=true;
 }
-function inputs(){const xm=$("xm").value;return{units:$("u").value,side:$("side").value,type:$("type").value,tang:$("tang").value,d:$("d").value,D:$("D").value,R:$("R").value,Z:$("Z").value,comp:$("comp").value,r:$("r").value,fmt:$("fmt").value,ctrl:$("ctrl").value,exit:xm,start:xm}}
+function inputs(){const hid=$("xl").hidden,xm=$("xm").value;return{units:$("u").value,side:$("side").value,type:$("type").value,tang:$("tang").value,d:$("d").value,D:$("D").value,R:$("R").value,Z:$("Z").value,comp:$("comp").value,r:$("r").value,fmt:$("fmt").value,ctrl:$("ctrl").value,exit:hid?"face":xm,start:hid?"cyl":xm}}
 function save(){try{const o=inputs();o.xm=$("xm").value;localStorage.setItem("stepradius",JSON.stringify(o))}catch(e){}}
 function arcPts(c,a,b,rad,n){const a0=Math.atan2(a[0]-c[0],a[1]-c[1]),a1=Math.atan2(b[0]-c[0],b[1]-c[1]);let dd=a1-a0;while(dd>Math.PI)dd-=2*Math.PI;while(dd<-Math.PI)dd+=2*Math.PI;const o=[];for(let k=0;k<=n;k++){const t=a0+dd*k/n;o.push([c[0]+rad*Math.sin(t),c[1]+rad*Math.cos(t)])}return o}
 function draw(q){

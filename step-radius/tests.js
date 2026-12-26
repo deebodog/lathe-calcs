@@ -78,11 +78,22 @@ eq(P({d:46,side:"od",type:"concave",comp:"g40"}),"G01 X46.000 Z-36.800\nG02 X52.
 eq(P({d:46,side:"id",type:"concave"}),"G01 X56.000 Z-36.000\nG03 X48.000 Z-40.000 R4.000\nG01 X46.000 Z-40.000","full ID concave theo");
 eq(P({d:46,side:"id",type:"concave",comp:"g40"}),"G01 X56.000 Z-36.800\nG03 X49.600 Z-40.000 R3.200\nG01 X46.000 Z-40.000","full ID concave G40");
 eq(P({d:46,side:"od",type:"convex"}),"G01 X46.000 Z-36.000\nG01 X48.000 Z-36.000\nG03 X56.000 Z-40.000 R4.000","full OD convex theo");
-eq(P({d:46,side:"od",type:"convex",comp:"g40"}),"G01 X44.400 Z-36.000\nG01 X46.400 Z-36.000\nG03 X56.000 Z-40.800 R4.800","full OD convex G40");
+eq(P({d:46,side:"od",type:"convex",comp:"g40"}),"G01 X46.000 Z-36.000\nG01 X46.400 Z-36.000\nG03 X56.000 Z-40.800 R4.800","full OD convex G40 cyl");
+eq(P({d:46,side:"od",type:"convex",comp:"g40",start:"face"}),"G01 X44.400 Z-36.000\nG01 X46.400 Z-36.000\nG03 X56.000 Z-40.800 R4.800","full OD convex G40 face");
+eq(P({d:50,D:62,R:4,Z:-40,side:"od",type:"convex",comp:"g40"}),"G01 X50.000 Z-36.000\nG01 X52.400 Z-36.000\nG03 X62.000 Z-40.800 R4.800","Sanjay h>R OD convex cyl");
+eq(P({d:50,D:62,R:4,Z:-40,side:"id",type:"convex",comp:"g40"}),"G01 X62.000 Z-36.000\nG01 X59.600 Z-36.000\nG02 X50.000 Z-40.800 R4.800","Sanjay h>R ID convex cyl");
 eq(P({d:46,side:"id",type:"convex"}),"G01 X56.000 Z-36.000\nG01 X54.000 Z-36.000\nG02 X46.000 Z-40.000 R4.000","full ID convex theo");
-eq(P({d:46,side:"id",type:"convex",comp:"g40"}),"G01 X57.600 Z-36.000\nG01 X55.600 Z-36.000\nG02 X46.000 Z-40.800 R4.800","full ID convex G40");
+eq(P({d:46,side:"id",type:"convex",comp:"g40"}),"G01 X56.000 Z-36.000\nG01 X55.600 Z-36.000\nG02 X46.000 Z-40.800 R4.800","full ID convex G40 cyl");
+eq(P({d:46,side:"id",type:"convex",comp:"g40",start:"face"}),"G01 X57.600 Z-36.000\nG01 X55.600 Z-36.000\nG02 X46.000 Z-40.800 R4.800","full ID convex G40 face");
 eq(P({d:48,side:"od",type:"concave",comp:"g40"}),"G01 X48.000 Z-36.800\nG02 X54.400 Z-40.000 R3.200\nG01 X56.000 Z-40.000","h=R OD concave G40");
-eq(P({d:48,side:"od",type:"convex",comp:"g40"}),"G01 X46.400 Z-36.000\nG03 X56.000 Z-40.800 R4.800","h=R OD convex G40");
+eq(P({d:48,side:"od",type:"convex",comp:"g40"}),"G01 X48.000 Z-36.067\nG03 X56.000 Z-40.800 R4.800","h=R OD convex G40 cyl");
+eq(P({d:48,side:"od",type:"convex",comp:"g40",start:"face"}),"G01 X46.400 Z-36.000\nG03 X56.000 Z-40.800 R4.800","h=R OD convex G40 face");
+// Regression: tang=face concave ignores stale exit="open"
+eq(P({tang:"face",side:"od",type:"concave",comp:"g40",exit:"open"}),P({tang:"face",side:"od",type:"concave",comp:"g40",exit:"face"}),"tang=face ignores exit=open");
+eq(P({tang:"face",side:"id",type:"concave",comp:"g40",exit:"open"}),P({tang:"face",side:"id",type:"concave",comp:"g40",exit:"face"}),"tang=face ID ignores exit=open");
+// Regression: tang=face convex respects start="cyl" (no gouge) vs start="face"
+eq(P({tang:"face",side:"od",type:"convex",comp:"g40"}),"G01 X50.000 Z-40.067\nG03 X55.600 Z-41.625 R4.800\nG03 X56.000 Z-42.154 R0.800","tang=face OD convex G40 cyl");
+eq(P({tang:"face",side:"od",type:"convex",comp:"g40",start:"face"}),"G01 X48.400 Z-40.000\nG03 X55.600 Z-41.625 R4.800\nG03 X56.000 Z-42.154 R0.800","tang=face OD convex G40 face");
 ok(solve(Object.assign({},B,{d:46})).full===true,"h>R flagged full");
 ok(solve(Object.assign({},B,{d:48})).full===true,"h=R flagged full");
 ok(solve(B).full===false,"h<R partial");
