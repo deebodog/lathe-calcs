@@ -108,6 +108,7 @@ function solve(i){
  if(!Rs.length)throw"Enter at least one pass radius";
  const passes=Rs.map(R=>{
   if(!(R>0))throw"Pass radius must be more than 0";
+  if(R>SR+EPS)throw"Pass radius R"+W3(R)+" is more than sphere radius SR "+W3(SR);
   if(R<=D/2+EPS)throw"Pass radius R"+W3(R)+" must be more than half the pass start Ø ("+W3(D/2)+")";
   const dz=Math.sqrt(R*R-(D/2)*(D/2));
   return{R,zf:Zc+dz,zb:Zc-dz};
@@ -135,9 +136,29 @@ function solve(i){
  if(meet){if(g.Z1>meet.zf+EPS||g.Z2<meet.zb-EPS||m1||m2)warns.push("Groove end is beyond the sphere / bore")}
  else if(m1||m2)warns.push("Groove end is beyond the sphere / bore");
  const bt=breakthrough(SR,Zc,g,r);
- // G41 programmed path (profile points)
+ // G41 programmed path (profile points); G40 sphere passes are compensated below
  const lines=[];
- for(const p of passes){lines.push("G01 X"+W3(D)+" Z"+W3(p.zf));lines.push("G03 X"+W3(D)+" Z"+W3(p.zb)+" R"+W3(p.R))}
+ passes.forEach((p,ix)=>{
+  if(!g40){
+   lines.push("G01 "+(ix===0?"G41 ":"")+"X"+W3(D)+" Z"+W3(p.zf));
+   lines.push("G03 X"+W3(D)+" Z"+W3(p.zb)+" R"+W3(p.R));
+   return;
+  }
+  // Nose centre on radius R - TNR around the sphere centre.
+  // Start and end where that circle meets the cylinder whose outer tool edge is at the pass start X:
+  // nose centre radial = D/2 - TNR, so the Tip 2 imaginary tip is at X = D (as step-radius ID cylinder start).
+  const Re=p.R-tnr, nc=D/2-tnr;
+  if(!(Re>EPS))throw"G40: TNR must be less than pass radius R"+W3(p.R);
+  if(nc< -EPS)throw"G40: TNR is more than half the pass start Ø ("+W3(D/2)+")";
+  const v=Re*Re-nc*nc;
+  if(!(v>EPS))throw"G40: compensated pass R"+W3(p.R)+" does not meet the pass start X"+W3(D);
+  const dz=Math.sqrt(v);
+  const n1=[nc,Zc+dz],n2=[nc,Zc-dz];
+  const t1=[n1[0]+tnr,n1[1]-tnr],t2=[n2[0]+tnr,n2[1]-tnr];
+  p.comp={n1,n2,t1,t2,R:Re,C:[tnr,Zc-tnr]};
+  lines.push("G01 "+(ix===0?"G40 ":"")+"X"+W3(2*t1[0])+" Z"+W3(t1[1]));
+  lines.push("G03 X"+W3(2*t2[0])+" Z"+W3(t2[1])+" R"+W3(Re));
+ });
  const g41=["G01 G41 X"+TX(2*g.p1[0])+" Z"+W3(g.Z1),"G03 X"+TX(2*g.p2[0])+" Z"+W3(g.Z2)+" R"+W3(r)];
  let gl=g41,tc=null;
  if(g40){

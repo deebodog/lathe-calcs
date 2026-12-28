@@ -18,7 +18,7 @@ near(q.passes[2].zf,0.2271033105,1e-9);near(q.passes[2].zb,-25.6271033105,1e-9);
 eq(W3(q.meet.zf),"-1.811","sphere meets bore front");
 eq(W3(q.meet.zb),"-23.589","sphere meets bore back");
 eq(q.prog,[
-"G01 X96.600 Z-1.867",
+"G01 G41 X96.600 Z-1.867",
 "G03 X96.600 Z-23.533 R49.500",
 "G01 X96.600 Z-0.366",
 "G03 X96.600 Z-25.034 R49.850",
@@ -45,7 +45,7 @@ eq(S({clr:""}).D,96.6,"default clearance 1");
 eq(S({clr:undefined}).D,96.6);
 near(S({c:""}).g.depth,q.g.depth,1e-12,"default c 0.05");
 // Clearance other values
-eq(S({clr:0}).D,97.6);eq(S({clr:2}).prog.split("\n")[0],"G01 X95.600 Z"+W3(S({clr:2}).passes[0].zf));
+eq(S({clr:0}).D,97.6);eq(S({clr:2}).prog.split("\n")[0],"G01 G41 X95.600 Z"+W3(S({clr:2}).passes[0].zf));
 
 // Sphere centre from finish pass Z ends (midpoint)
 const e=S({zmode:"ends",Zc:"",Zf:0.22710331048685184,Zb:-25.627103310486852});
@@ -104,10 +104,103 @@ for(const tnr of [0.2,0.4,0.8]){
  near(Math.hypot(g.tc.t1[0]-g.tc.C[0],g.tc.t1[1]-g.tc.C[1]),a.r-tnr,1e-12,"tip path radius r - TNR");
  ok(g.grooveLines.startsWith("G01 G40 "),"G40 line starts G01 G40");
  ok(g.grooveLines.includes(" R"+W3(a.r-tnr)),"G40 arc radius r - TNR");
- eq(g.prog.split("\n").slice(0,6).join("\n"),a.prog.split("\n").slice(0,6).join("\n"),"sphere passes unchanged by G40");
+ ok(g.prog.split("\n").slice(0,6).join("\n")!==a.prog.split("\n").slice(0,6).join("\n"),"G40 sphere passes differ from G41");
  near(g.g.depth,a.g.depth,1e-12,"reported numbers are profile values in G40");
 }
 eq(S({comp:"g40",tnr:0.4}).grooveLines,"G01 G40 X"+TX(2*S({comp:"g40"}).tc.t1[0])+" Z"+W3(S({comp:"g40"}).tc.t1[1])+"\nG03 X"+TX(2*S({comp:"g40"}).tc.t2[0])+" Z"+W3(S({comp:"g40"}).tc.t2[1])+" R1.100");
+
+// ---- Pass radius must not exceed SR ----
+for(const comp of ["g41","g40"]){
+ assert.throws(()=>S({comp,Rs:"51"}),/R51\.000 is more than sphere radius SR 50\.000/);n++;
+ assert.throws(()=>S({comp,Rs:"49.5, 50, 51"}),/more than sphere radius/);n++;
+ assert.throws(()=>S({comp,Rs:"50.001"}),/more than sphere radius/);n++;
+ ok(S({comp,Rs:"50"}).prog.length>0,"pass R = SR allowed");
+}
+
+// Reconstruct the arc from the displayed G-code (minor arc, centre on the axis side).
+// Convert Tip 2 programmed points back to the nose centre and return the cut surface radius
+// (distance from sphere centre to nose centre + TNR) at samples along the arc.
+function cutRadii(start,end,tnr,Zc){
+ const st=parse(start),en=parse(end),R=en.R;
+ const p1=[st.X/2,st.Z],p2=[en.X/2,en.Z];
+ const dx=p2[0]-p1[0],dz=p2[1]-p1[1],d=Math.hypot(dx,dz);
+ const h=Math.sqrt(R*R-d*d/4);
+ const m=[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2];
+ const c1=[m[0]-h*dz/d,m[1]+h*dx/d],c2=[m[0]+h*dz/d,m[1]-h*dx/d];
+ const c=c1[0]<c2[0]?c1:c2;
+ const a0=Math.atan2(p1[1]-c[1],p1[0]-c[0]),a1=Math.atan2(p2[1]-c[1],p2[0]-c[0]);
+ const out=[];
+ for(let k=0;k<=40;k++){
+  const a=a0+(a1-a0)*k/40;
+  const nose=[c[0]+R*Math.cos(a)-tnr,c[1]+R*Math.sin(a)+tnr];
+  out.push(Math.hypot(nose[0],nose[1]-Zc)+tnr);
+ }
+ return out;
+}
+// ---- G40 sphere passes ----
+// Nose centre: D/2 - TNR radial, on the circle R - TNR around the sphere centre.
+// Programmed point: Tip 2 imaginary tip = nose centre + TNR radial, - TNR in Z, so X = pass start X.
+function parse(L){
+ const o={};
+ for(const m of L.matchAll(/([XZR])(-?\d+\.\d+)/g))o[m[1]]=Number(m[2]);
+ return o;
+}
+eq(S({comp:"g40",tnr:0.4}).prog.split("\n").slice(0,6).join("\n"),[
+"G01 G40 X96.600 Z-2.311",
+"G03 X96.600 Z-23.889 R49.100",
+"G01 X96.600 Z-0.816",
+"G03 X96.600 Z-25.384 R49.450",
+"G01 X96.600 Z-0.226",
+"G03 X96.600 Z-25.974 R49.600"].join("\n"),"G40 sphere passes TNR 0.4");
+
+for(const tnr of [0.2,0.4,0.8]){
+ const a=S({tnr}),g=S({tnr,comp:"g40"});
+ const L=g.prog.split("\n");
+ ok(L[0].startsWith("G01 G40 "),"G40 starts with G40");
+ ok(!g.prog.includes("G41"),"no G41 in G40 output");
+ eq(a.prog,S({tnr:0.4}).prog,"G41 output independent of TNR");
+ eq(g.grooveLines,S({tnr,comp:"g40",ctrl:"haas"}).grooveLines);
+ g.passes.forEach((p,ix)=>{
+  const c=p.comp, st=parse(L[2*ix]), en=parse(L[2*ix+1]);
+  near(c.t1[0]*2,g.D,1e-12);near(c.t2[0]*2,g.D,1e-12);
+  near(c.n1[0],g.D/2-tnr,1e-12);near(c.n2[0],g.D/2-tnr,1e-12);
+  near(c.R,p.R-tnr,1e-12);near(en.R,p.R-tnr,0.0005+1e-12);
+  eq(dir(c.C,c.t1,c.t2),"G03","G40 pass direction");
+  ok(c.t1[1]>c.t2[1],"G40 pass goes -Z");
+  const a0=Math.atan2(c.n1[1]-g.Zc,c.n1[0]),a1=Math.atan2(c.n2[1]-g.Zc,c.n2[0]);
+  for(let k=0;k<=20;k++){
+   const ang=a0+(a1-a0)*k/20;
+   const tip=[c.C[0]+c.R*Math.cos(ang),c.C[1]+c.R*Math.sin(ang)];
+   const nose=[tip[0]-tnr,tip[1]+tnr];
+   near(Math.hypot(nose[0],nose[1]-g.Zc),p.R-tnr,1e-9,"nose centre exactly TNR inside pass radius");
+  }
+  for(const cr of cutRadii(L[2*ix],L[2*ix+1],tnr,g.Zc))near(cr,p.R,0.002,"G40 displayed code cuts the pass radius");
+ });
+}
+// With TNR 0.4 the old uncompensated output did not follow the sphere; the new output does.
+// Tip 2: at the sphere middle the tip itself is the outer edge, so the error varies along the arc.
+{
+ const tnr=0.4,g=S({comp:"g40",tnr}),a=S({tnr});
+ const G=g.prog.split("\n"),A=a.prog.split("\n");
+ g.passes.forEach((p,ix)=>{
+  const newErr=Math.max(...cutRadii(G[2*ix],G[2*ix+1],tnr,g.Zc).map(v=>Math.abs(v-p.R)));
+  const old=cutRadii(A[2*ix],A[2*ix+1],tnr,a.Zc);
+  const oldOver=Math.max(...old.map(v=>v-p.R));
+  ok(newErr<0.002,"compensated pass follows the sphere within rounding");
+  ok(oldOver>0.05,"old uncompensated pass cut oversize on part of the arc");
+  ok(newErr<oldOver/10,"compensation removes the oversize");
+  eq(parse(G[2*ix+1]).R,Number((p.R-tnr).toFixed(3)),"G40 pass radius reduced by TNR");
+ });
+}
+// G41 unchanged apart from G41 on the first sphere pass
+eq(q.prog.split("\n")[0],"G01 G41 X96.600 Z-1.867");
+eq(q.prog.split("\n").slice(1,6).filter(l=>/G4[01]/.test(l)).length,0,"only first sphere pass carries G41");
+eq(q.grooveLines,"G01 G41 X99.292 Z-18.200\nG03 X98.767 Z-20.200 R1.500","G41 groove unchanged");
+eq(S({ctrl:"haas"}).prog,q.prog);
+
+// G40 impossible passes are blocked
+throws(()=>S({comp:"g40",tnr:0.4,B:0.6,clr:0,SR:50,Rs:"50"}),"G40 TNR larger than start radius blocked");
+assert.throws(()=>S({comp:"g40",SR:1,B:1.2,clr:0,Rs:"1",tnr:1.2,r:1.5,Zc:0,Zg:0,W:0.2}),/G40: TNR must be less than pass radius/);n++;
 
 // ---- Controller toggle ----
 eq(S({ctrl:"haas"}).prog,S({ctrl:"fanuc"}).prog,"no cycle blocks, so Fanuc and Haas output identical");
@@ -146,7 +239,7 @@ ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includ
 ok(/<option value="fanuc" selected>Fanuc<\/option><option value="haas">Haas<\/option>/.test(html),"controller toggle");
 ok(!/id="D"/.test(html),"no pass start diameter input");
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v1'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v2'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('href="sphere-groove/"'),"home tile");
