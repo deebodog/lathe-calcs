@@ -232,14 +232,116 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
  }
 }
 
+// ---- Show the maths ----
+{
+ const {mathSteps,mathFail,calcMath}=m.exports;
+ const map=steps=>Object.fromEntries(steps.map(st=>[st.id,st]));
+ const def=S({}), dm=map(mathSteps(def,B));
+ eq(dm.startX.expr,"97.6−1");eq(dm.startX.answer,"96.600");
+ eq(dm.startR.answer,"48.300");
+ eq(dm["gx1.d"].expr,"18.2−12.7","d front");
+ eq(dm["gx2.d"].expr,"20.2−12.7");
+ eq(dm.gx2.answer,"98.767");eq(dm.gx1.answer,"99.292");
+ eq(dm.gx2.expr,"2√(49.95²−7.5²)");
+ eq(dm["pass2.start"].expr,"12.927−12.7");
+ eq(dm["pass2.start"].answer,"0.227");
+ eq(dm["pass2.start"].z,"Z0.227");
+ ok(/in front of the face/i.test(dm["pass2.start"].note),"explains point in front of face");
+ eq(dm["pass2.end"].z,"Z-25.627");
+ eq(dm.g1.answer,"18.200");eq(dm.g2.answer,"20.200");
+ eq(dm.check.answer,"PASS");
+ ok(!dm.centre,"no midpoint step when centre entered directly");
+ ok(!Object.keys(dm).some(k=>k.startsWith("g40.")),"no G40 steps in G41");
+
+ function checkMaths(i,label){
+  const q=solve(i),steps=mathSteps(q,i),M=map(steps),L=q.prog.split("\n");
+  const parseLine=l=>parse(l);
+  eq(M.startX.answer,W3(q.D),label+" start X");
+  q.passes.forEach((p,k)=>{
+   const st=parseLine(L[2*k]),en=parseLine(L[2*k+1]);
+   if(!q.g40){
+    eq(M.startX.answer,W3(st.X));eq(M.startX.answer,W3(en.X));
+    eq(M["pass"+k+".start"].z,"Z"+W3(st.Z),label+" pass start");
+    eq(M["pass"+k+".end"].z,"Z"+W3(en.Z),label+" pass end");
+   }else{
+    const e="g40.p"+k;
+    eq(M[e+".x"].answer,W3(st.X));eq(M[e+".x"].answer,W3(en.X));
+    eq(M[e+".start"].z,"Z"+W3(st.Z),label+" G40 pass start");
+    eq(M[e+".end"].z,"Z"+W3(en.Z),label+" G40 pass end");
+    eq(M[e+".r"].answer,W3(en.R),label+" G40 pass radius");
+   }
+  });
+  if(q.meet){
+   eq(M["meet.start"].z,"Z"+W3(q.meet.zf));eq(M["meet.end"].z,"Z"+W3(q.meet.zb));
+  }
+  eq(M.g1.z,"Z"+W3(q.g.Z1));eq(M.g2.z,"Z"+W3(q.g.Z2));
+  const gs=parseLine(L[L.length-2]),ge=parseLine(L[L.length-1]);
+  if(!q.g40){
+   eq(M.gx1.answer,W3(gs.X),label+" groove front X");
+   eq(M.gx2.answer,W3(ge.X),label+" groove back X");
+   eq(M.g1.z,"Z"+W3(gs.Z));eq(M.g2.z,"Z"+W3(ge.Z));
+  }else{
+   eq(M["g40.g1.x"].answer,W3(gs.X),label+" G40 groove front X");
+   eq(M["g40.g2.x"].answer,W3(ge.X),label+" G40 groove back X");
+   eq(M["g40.g1.z"].z,"Z"+W3(gs.Z),label+" G40 groove front Z");
+   eq(M["g40.g2.z"].z,"Z"+W3(ge.Z),label+" G40 groove back Z");
+   eq(M["g40.gr"].answer,W3(ge.R),label+" G40 groove radius");
+  }
+  eq(M.chord.answer,W3(q.g.d));
+  eq(W3(2*Number(M.arcR.answer)).slice(0,3),W3(2*q.g.C[0]).slice(0,3));
+  near(2*Number(M.arcR.answer),2*q.g.C[0],0.00101);
+  eq(M.arcZ.z,"Z"+W3(q.g.C[1]));
+  eq(M.depth.answer,W3(Math.abs(q.g.depth)),label+" groove depth");
+  eq(M.check.answer,"PASS");
+  if(i.zmode==="ends")eq(M.centre.answer,W3(Math.abs(q.Zc)),label+" midpoint");
+  if(q.inv)eq(M.invW.answer,W3(q.w),label+" inverse W");
+
+  for(const st of steps){
+   ok(st.formula.length>0&&st.answer.length>0,label+" "+st.id+" has formula and answer");
+   const text=[st.label,st.formula,st.expr,st.answer,st.note].join(" ");
+   ok(!/(?:^|[(=,:×÷+√≥→])\s*[-−–]\s*\d/.test(text)&&!/[-−–]\s*\d/.test(st.answer)&&!/^\s*[-−–]/.test(st.expr),label+" "+st.id+" negative distance: "+text);
+   ok(!/(^|\s)[-−–]/.test([st.answer,st.expr].join(" ")),label+" leading minus "+st.id);
+   if(st.z)ok(/^Z(?:-\d+\.\d{3}|\d+\.\d{3})$/.test(st.z),"program Z "+st.z);
+   if(st.id!=="check"&&st.id!=="invW"){
+    const ev=calcMath(st.expr);
+    ok(isFinite(ev)&&ev>=-1e-9,label+" "+st.id+" calculator expression "+st.expr+" = "+ev);
+    const trunc=st.id==="gx1"||st.id==="gx2"||/^g40\.g[12]\.x$/.test(st.id);
+    eq(trunc?TX(Math.abs(ev)):W3(Math.abs(ev)),st.answer,label+" "+st.id+" typed expression gives answer: "+st.expr);
+   }
+  }
+ }
+ checkMaths(B,"default G41");
+ checkMaths(Object.assign({},B,{comp:"g40"}),"default G40");
+ checkMaths(Object.assign({},B,{zmode:"ends",Zf:0.227,Zb:-25.627}),"midpoint in front");
+ checkMaths(Object.assign({},B,{zmode:"ends",Zf:-2,Zb:-23.4,comp:"g40"}),"midpoint behind");
+ checkMaths(Object.assign({},B,{gmode:"depth",dep:0.33}),"inverse");
+ checkMaths(Object.assign({},B,{gmode:"depth",dep:0.33,comp:"g40"}),"inverse G40");
+ checkMaths(Object.assign({},B,{Zg:-2}),"groove on face side");
+ checkMaths(Object.assign({},B,{Zg:-12.7,comp:"g40"}),"groove across centre");
+ checkMaths(Object.assign({},B,{Zc:5,Zg:0,comp:"g40"}),"centre in front of face");
+ checkMaths(Object.assign({},B,{W:0.5}),"groove short of wall");
+ const front=Object.assign({},B,{Zg:-6});
+ eq(map(mathSteps(solve(front),front))["gx1.d"].expr,"12.7−5","face-side d = centre − end");
+ const mid=Object.assign({},B,{zmode:"ends",Zf:0.227,Zb:-25.627});
+ eq(map(mathSteps(solve(mid),mid)).centre.expr,"(25.627−0.227)÷2");
+ const fail=mathFail(Object.assign({},B,{W:3.2}));
+ eq(map(fail).check.answer,"FAIL","failed groove radius check shown");
+ eq(mathFail(Object.assign({},B,{})).length,0,"no failure steps for valid groove");
+ eq(mathFail(Object.assign({},B,{SR:""})).length,0,"incomplete input gives no failure steps");
+
+ for(const Zg of [-4,-8,-12.7,-16,-22])for(const comp of ["g41","g40"]){
+  checkMaths(Object.assign({},B,{Zg,comp,W:1.6}),"sweep "+Zg+" "+comp);
+ }
+}
 // ---- Page, privacy, offline ----
 const html=fs.readFileSync(__dirname+"/index.html","utf8");
 ok(html.includes("Rear-turret (Fanuc / Haas)"),"rear turret label");
+ok(html.indexOf('<details id="maths"')>html.indexOf('<div id="res"')&&html.includes("<summary>Show the maths</summary>"),"maths section under results");
 ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includes("dti-dial.svg"),"header styling");
 ok(/<option value="fanuc" selected>Fanuc<\/option><option value="haas">Haas<\/option>/.test(html),"controller toggle");
 ok(!/id="D"/.test(html),"no pass start diameter input");
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v2'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v3'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('href="sphere-groove/"'),"home tile");
