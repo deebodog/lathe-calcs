@@ -234,147 +234,50 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
 
 // ---- Show the maths ----
 {
- const {mathSteps,mathFail,calcMath}=m.exports;
- const map=steps=>Object.fromEntries(steps.map(st=>[st.id,st]));
- const def=S({}), dm=map(mathSteps(def,B));
- eq(dm.startX.expr,"97.6−1");eq(dm.startX.answer,"96.600");
- eq(dm.startR.answer,"48.300");
- eq(dm["gx1.d"].expr,"18.2−12.7","d front");
- eq(dm["gx2.d"].expr,"20.2−12.7");
- eq(dm.gx2.answer,"98.767");eq(dm.gx1.answer,"99.292");
- eq(dm.gx2.expr,"2√((50−0.05)²−7.5²)");
- eq(dm["pass2.start"].expr,dm["pass2.h"].answer.replace(/0+$/,"").replace(/\.$/,"")+"−12.7");
- eq(dm["pass2.start"].answer,"0.227");
- eq(dm["pass2.start"].z,"Z0.227");
- ok(/in front of the face/i.test(dm["pass2.start"].note),"explains point in front of face");
- eq(dm["pass2.end"].z,"Z-25.627");
- eq(dm.g1.answer,"18.200");eq(dm.g2.answer,"20.200");
- eq(dm.check.answer,"PASS");
- ok(!dm.centre,"no midpoint step when centre entered directly");
- ok(!Object.keys(dm).some(k=>k.startsWith("g40.")),"no G40 steps in G41");
+ const {mathSteps,calcMath}=m.exports;
+ const dm=mathSteps(S({}));
+ eq(dm.rc,"49.95");
+ eq(dm.clearance,"0.05");
+ eq(dm.lines.length,2);
+ eq("Front: "+dm.lines[0].expr+" = X"+dm.lines[0].answer,"Front: 2√(49.95² − 5.5²) = X99.292");
+ eq("Back: "+dm.lines[1].expr+" = X"+dm.lines[1].answer,"Back: 2√(49.95² − 7.5²) = X98.767");
+ eq(dm.r,"1.5");
+ eq(mathSteps(S({c:0.1})).clearance,"0.1","live clearance");
 
- function checkMaths(i,label){
-  const q=solve(i),steps=mathSteps(q,i),M=map(steps),L=q.prog.split("\n");
-  const parseLine=l=>parse(l);
-  eq(M.startX.answer,W3(q.D),label+" start X");
-  q.passes.forEach((p,k)=>{
-   const st=parseLine(L[2*k]),en=parseLine(L[2*k+1]);
-   if(!q.g40){
-    eq(M.startX.answer,W3(st.X));eq(M.startX.answer,W3(en.X));
-    eq(M["pass"+k+".start"].z,"Z"+W3(st.Z),label+" pass start");
-    eq(M["pass"+k+".end"].z,"Z"+W3(en.Z),label+" pass end");
-   }else{
-    const e="g40.p"+k;
-    eq(M[e+".x"].answer,W3(st.X));eq(M[e+".x"].answer,W3(en.X));
-    eq(M[e+".start"].z,"Z"+W3(st.Z),label+" G40 pass start");
-    eq(M[e+".end"].z,"Z"+W3(en.Z),label+" G40 pass end");
-    eq(M[e+".r"].answer,W3(en.R),label+" G40 pass radius");
-   }
-  });
-  if(q.meet){
-   eq(M["meet.start"].z,"Z"+W3(q.meet.zf));eq(M["meet.end"].z,"Z"+W3(q.meet.zb));
-  }
-  eq(M.g1.z,"Z"+W3(q.g.Z1));eq(M.g2.z,"Z"+W3(q.g.Z2));
-  const gs=parseLine(L[L.length-2]),ge=parseLine(L[L.length-1]);
-  if(!q.g40){
-   eq(M.gx1.answer,W3(gs.X),label+" groove front X");
-   eq(M.gx2.answer,W3(ge.X),label+" groove back X");
-   eq(M.g1.z,"Z"+W3(gs.Z));eq(M.g2.z,"Z"+W3(ge.Z));
-  }else{
-   eq(M["g40.g1.x"].answer,W3(gs.X),label+" G40 groove front X");
-   eq(M["g40.g2.x"].answer,W3(ge.X),label+" G40 groove back X");
-   eq(M["g40.g1.z"].z,"Z"+W3(gs.Z),label+" G40 groove front Z");
-   eq(M["g40.g2.z"].z,"Z"+W3(ge.Z),label+" G40 groove back Z");
-   eq(M["g40.gr"].answer,W3(ge.R),label+" G40 groove radius");
-  }
-  eq(W3(Number(M.chord.answer)),W3(q.g.d),"chord");
-  eq(W3(2*Number(M.arcR.answer)).slice(0,3),W3(2*q.g.C[0]).slice(0,3));
-  near(2*Number(M.arcR.answer),2*q.g.C[0],0.00101);
-  eq(M.arcZ.z,"Z"+W3(q.g.C[1]));
-  eq(M.depth.answer,W3(Math.abs(q.g.depth)),label+" groove depth");
-  eq(M.check.answer,"PASS");
-  if(i.zmode==="ends")eq(M.centre.answer,W3(Math.abs(q.Zc)),label+" midpoint");
-  if(q.inv)eq(M.invW.answer,W3(q.w),label+" inverse W");
+ const cases=[B,{...B,comp:"g40"},{...B,Zg:-6},{...B,c:0.1},{...B,gmode:"depth",dep:0.33},
+  {...B,zmode:"ends",Zf:0.227,Zb:-25.627},{...B,Zg:-12.7,W:1.6}];
+ for(const i of cases){
+  const q=solve(i),mm=mathSteps(q);
+  mm.lines.forEach(l=>eq(TX(calcMath(l.expr)),l.answer,"Casio line evaluates to shown value: "+l.expr));
+  const G=q.g41.split("\n");
+  ok(G[0].startsWith("G01 G41 X"+mm.lines[0].answer+" "),"front matches G41 groove output");
+  ok(G[1].startsWith("G03 X"+mm.lines[1].answer+" "),"back matches G41 groove output");
+  ok(G[1].endsWith(" R"+W3(Number(mm.r))),"radius matches G41 groove output");
+ }
+ eq(JSON.stringify(mathSteps(S({comp:"g40"}))),JSON.stringify(dm),"G40 shows the same G41-path values");
 
-  for(const st of steps){
-   ok(st.formula.length>0&&st.answer.length>0,label+" "+st.id+" has formula and answer");
-   const text=[st.label,st.formula,st.expr,st.answer,st.note].join(" ");
-   ok(!/(?:^|[(=,:×÷+√≥→])\s*[-−–]\s*\d/.test(text)&&!/[-−–]\s*\d/.test(st.answer)&&!/^\s*[-−–]/.test(st.expr),label+" "+st.id+" negative distance: "+text);
-   ok(!/(^|\s)[-−–]/.test([st.answer,st.expr].join(" ")),label+" leading minus "+st.id);
-   if(st.z)ok(/^Z(?:-\d+\.\d{3}|\d+\.\d{3})$/.test(st.z),"program Z "+st.z);
-   if(st.id!=="check"&&st.id!=="invW"){
-    const ev=calcMath(st.expr);
-    ok(isFinite(ev)&&ev>=-1e-9,label+" "+st.id+" calculator expression "+st.expr+" = "+ev);
-    const trunc=st.id==="gx1"||st.id==="gx2"||st.id==="rad1"||st.id==="rad2"||/^g40\.g[12]\.x$/.test(st.id);
-    const dp=(st.answer.split(".")[1]||"").length;
-    let shown;
-    if(dp===3)shown=trunc?TX(Math.abs(ev)):W3(Math.abs(ev));
-    else{
-     const f=Math.pow(10,dp);
-     shown=(Math.round(Math.abs(ev)*f+1e-9)/f).toFixed(dp).replace(/0+$/,"").replace(/\.(\d{0,2})$/,(a,d)=>"."+d.padEnd(3,"0"));
-    }
-    eq(shown,st.answer,label+" "+st.id+" typed expression gives answer: "+st.expr);
-   }
-  }
- }
- checkMaths(B,"default G41");
- checkMaths(Object.assign({},B,{comp:"g40"}),"default G40");
- checkMaths(Object.assign({},B,{zmode:"ends",Zf:0.227,Zb:-25.627}),"midpoint in front");
- checkMaths(Object.assign({},B,{zmode:"ends",Zf:-2,Zb:-23.4,comp:"g40"}),"midpoint behind");
- checkMaths(Object.assign({},B,{gmode:"depth",dep:0.33}),"inverse");
- checkMaths(Object.assign({},B,{gmode:"depth",dep:0.33,comp:"g40"}),"inverse G40");
- checkMaths(Object.assign({},B,{Zg:-2}),"groove on face side");
- checkMaths(Object.assign({},B,{Zg:-12.7,comp:"g40"}),"groove across centre");
- checkMaths(Object.assign({},B,{Zc:5,Zg:0,comp:"g40"}),"centre in front of face");
- checkMaths(Object.assign({},B,{W:0.5}),"groove short of wall");
- const front=Object.assign({},B,{Zg:-6});
- eq(map(mathSteps(solve(front),front))["gx1.d"].expr,"12.7−5","face-side d = centre − end");
- const mid=Object.assign({},B,{zmode:"ends",Zf:0.227,Zb:-25.627});
- eq(map(mathSteps(solve(mid),mid)).centre.expr,"(25.627−0.227)÷2");
- // Wording and consistent precision in step 4-6
- for(const comp of ["g41","g40"])for(const gmode of ["w","depth"]){
-  const i=Object.assign({},B,{comp,gmode,dep:0.33});
-  const q=solve(i),steps=mathSteps(q,i),M=map(steps);
-  eq(M.rad1.label,"Front end, half X (from centreline)");
-  eq(M.rad2.label,"Back end, half X (from centreline)");
-  for(const k of ["rad1","rad2"])ok(/X ÷ 2/.test(M[k].note)&&/not the groove radius/.test(M[k].note),k+" explains half X");
-  ok(M.depth.note.includes("r = R1.5")&&/how far the arc cuts past the sphere wall/.test(M.depth.note)&&/less than R1\.5/.test(M.depth.note),"depth note");
-  const text=steps.map(st=>[st.label,st.formula,st.note].join(" ")).join("\n");
-  ok(!/Groove (front|back) radius|(front|back) radius/i.test(text),"old half X labels removed");
-  ok(!/\bSR − c\b/.test(text),"clearance labelled");
-  ok(M.gx1.formula.includes("clearance (0.05)")&&M.rc.formula.includes("clearance (0.05)"),"live clearance label");
-  const trim=v=>v.includes(".")?v.replace(/0+$/,"").replace(/\.$/,""):v;
-  const carried=st=>trim(st.carry!=null?st.carry:st.answer);
-  eq(M.dr.expr,carried(M.rad1)+"−"+carried(M.rad2),"radial difference uses shown half X values");
-  for(const st of steps)if(st.carry!=null)ok(st.note.includes(st.carry),"extra carried digits are visible "+st.id);
-  for(const st of steps)if(st.trunc)ok(st.note.includes("Casio shows ")&&st.note.includes("cuts it to "+st.answer)&&st.note.includes("Normal rounding would give "),"cutoff explanation "+st.id);
- }
- eq(dm.rad1.answer,"49.646");eq(dm.rad2.answer,"49.383");
- eq(dm.gx1.note,"Cut off at 3 decimals. Casio shows 99.29255; the page cuts it to 99.292 to match the proven program. Normal rounding would give 99.293.");
- {
-  const i=Object.assign({},B,{c:0.1,r:1.6});
-  const M=map(mathSteps(solve(i),i));
-  ok(M.gx1.formula.includes("clearance (0.1)")&&M.gx1.expr.startsWith("2√((50−0.1)²"),"clearance follows input");
-  ok(M.depth.note.includes("R1.6"),"depth note follows groove radius");
- }
- const fail=mathFail(Object.assign({},B,{W:3.2}));
- eq(map(fail).check.answer,"FAIL","failed groove radius check shown");
- eq(mathFail(Object.assign({},B,{})).length,0,"no failure steps for valid groove");
- eq(mathFail(Object.assign({},B,{SR:""})).length,0,"incomplete input gives no failure steps");
-
- for(const Zg of [-4,-8,-12.7,-16,-22])for(const comp of ["g41","g40"]){
-  checkMaths(Object.assign({},B,{Zg,comp,W:1.6}),"sweep "+Zg+" "+comp);
- }
+ // G-code unchanged in both modes
+ eq(S({}).prog,[
+ "G01 G41 X96.600 Z-1.867","G03 X96.600 Z-23.533 R49.500",
+ "G01 X96.600 Z-0.366","G03 X96.600 Z-25.034 R49.850",
+ "G01 X96.600 Z0.227","G03 X96.600 Z-25.627 R50.000",
+ "G01 G41 X99.292 Z-18.200","G03 X98.767 Z-20.200 R1.500"].join("\n"));
+ eq(S({comp:"g40"}).prog,[
+ "G01 G40 X96.600 Z-2.311","G03 X96.600 Z-23.889 R49.100",
+ "G01 X96.600 Z-0.816","G03 X96.600 Z-25.384 R49.450",
+ "G01 X96.600 Z-0.226","G03 X96.600 Z-25.974 R49.600",
+ "G01 G40 X99.435 Z-18.828","G03 X99.050 Z-20.295 R1.100"].join("\n"));
 }
 // ---- Page, privacy, offline ----
 const html=fs.readFileSync(__dirname+"/index.html","utf8");
 ok(html.includes("Rear-turret (Fanuc / Haas)"),"rear turret label");
-ok(html.indexOf('<details id="maths"')>html.indexOf('<div id="res"')&&html.includes("<summary>Show the maths</summary>"),"maths section under results");
+ok(html.indexOf('<div id="maths"')>html.indexOf('<div id="res"'),"maths box under results");
+ok(!html.includes("Show the maths")&&!html.includes("<details"),"maths box always open");
 ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includes("dti-dial.svg"),"header styling");
 ok(/<option value="fanuc" selected>Fanuc<\/option><option value="haas">Haas<\/option>/.test(html),"controller toggle");
 ok(!/id="D"/.test(html),"no pass start diameter input");
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v4'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v5'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('href="sphere-groove/"'),"home tile");
