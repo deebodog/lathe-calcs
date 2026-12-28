@@ -18,6 +18,33 @@ eq(dm.rc,"49.95");eq(dm.clearance,"0.05");eq(dm.lines.length,2);
 eq("Front: "+dm.lines[0].expr+" = X"+dm.lines[0].answer,"Front: 2√(49.95² − 5.5²) = X99.292");
 eq("Back: "+dm.lines[1].expr+" = X"+dm.lines[1].answer,"Back: 2√(49.95² − 7.5²) = X98.767");
 eq(dm.r,"1.5");
+{
+ const box={},defaultsSrc=src.match(/const defaults=\{[^}]+\}/)[0];
+ const defaults=new Function(defaultsSrc+";return defaults")();
+ const renderSrc=src.slice(src.indexOf("function renderMaths(m){"),src.indexOf("function calc(){"));
+ const render=new Function("$",renderSrc+";return renderMaths")(()=>box);
+ const shown=o=>{render(mathSteps(solve(o)));return box.innerHTML.replace(/<\/div>/g,"\n").replace(/<[^>]+>/g,"").trim().split("\n")};
+ const expected=[
+ "Front end: 19.2 − 1 = 18.2   (1 = half the groove width)",
+ "Back end: 19.2 + 1 = 20.2",
+ "Front d: 18.2 − 12.7 = 5.5",
+ "Back d: 20.2 − 12.7 = 7.5"];
+ const L=shown(defaults);
+ eq(L[2],"d = groove end depth − sphere centre depth");
+ eq(L.slice(3,7).join("\n"),expected.join("\n"),"default depth working");
+ ok(L[7].startsWith("Front: 2√("),"depth working before X lines");
+ eq(L.length,10);
+ eq(shown({...defaults,Zg:6}).slice(3,7).join("\n"),[
+ "Front end: 6 − 1 = 5   (1 = half the groove width)",
+ "Back end: 6 + 1 = 7",
+ "Front d: 12.7 − 5 = 7.7",
+ "Back d: 12.7 − 7 = 5.7"].join("\n"),"face side of centre");
+ eq(shown({...defaults,Zg:12.7,W:1.5}).slice(3,7).join("\n"),[
+ "Front end: 12.7 − 0.75 = 11.95   (0.75 = half the groove width)",
+ "Back end: 12.7 + 0.75 = 13.45",
+ "Front d: 12.7 − 11.95 = 0.75",
+ "Back d: 13.45 − 12.7 = 0.75"].join("\n"),"groove across centre");
+}
 
 eq(TX(99.29254755519169),"99.292");eq(TX(98.76745415368366),"98.767");
 eq(W3(99.29254755519169),"99.293");eq(W3(0),"0.000");
@@ -74,7 +101,7 @@ ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includ
 ok(!/passes|tnr|G40|breakthrough|solveW/i.test(html),"old sphere pass and other code removed");
 
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v6'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v7'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('<a href="sphere-groove/">Sphere Oil Groove</a>'),"home tile");
