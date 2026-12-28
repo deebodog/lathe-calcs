@@ -182,33 +182,98 @@ function calcMath(s){
  if(!/^[\d\s+\-*/().Mathsqrt]+$/.test(t))return NaN;
  try{return Function('"use strict";return ('+t+')')()}catch(e){return NaN}
 }
+function mathLineOK(st){
+ if(!st.expr||st.id==="check"||st.id==="invW")return true;
+ const ev=calcMath(st.expr);
+ if(!isFinite(ev))return false;
+ const dp=(st.answer.split(".")[1]||"").length;
+ return mathFormat(Math.abs(ev),dp,!!st.trunc)===st.answer;
+}
+function mathFormat(v,dp,trunc){
+ const a=Math.abs(v),m=Math.pow(10,dp);
+ let x=trunc?Math.floor(a*m+1e-6)/m:Math.round(a*m+1e-9)/m;
+ if(x===0)x=0;
+ return x.toFixed(dp);
+}
 function mathSteps(q,i){
+ let last;
+ for(const dp of [3,4,5,6,7,8]){
+  last=buildMathSteps(q,i,dp,dp>3);
+  if(last.every(mathLineOK))break;
+ }
+ for(const st of last){
+  if(st.carry!=null){
+   if(st.usedCarry){
+    if(st.trunc&&st.note.includes("Casio shows "+st.carry+";"))st.note+=" Later lines use "+st.carry+".";
+    else st.note=(st.note?st.note+" ":"")+"More digits used in later lines: "+st.carry+".";
+   }
+   else delete st.carry;
+  }
+  delete st.usedCarry;
+ }
+ return last;
+}
+function buildMathSteps(q,i,DP,EXT){
  i=i||{};
  const out=[];
  const P=(v,dp)=>{const m=Math.pow(10,dp);let x=Math.round(Math.abs(v)*m+1e-9)/m;if(x===0)return"0";return x.toFixed(dp).replace(/\.?0+$/,"")};
  let group="";
  const G=name=>{group=name};
+ const byId={};
+ const exact=v=>{const a=Math.abs(v);return a===0?"0":String(Number(a.toPrecision(14)))};
+ const CL="clearance ("+exact(q.c)+")";
+ // Values that are the displayed G-code or reported results stay at 3 decimals.
+ function finalStep(id){
+  return /^(startX|gx[12]|depth|arcR|arcZ|invW)$/.test(id)
+   ||(/^pass\d+\.(start|end)$/.test(id)&&!q.g40)
+   ||/^meet\.(start|end)$/.test(id)
+   ||/^g[12]$/.test(id)&&!q.g40
+   ||/^g40\.(gr|p\d+\.(r|x|start|end)|g[12]\.[xz])$/.test(id)
+   ||/^rad[12]$/.test(id);
+ }
+ function T(id){
+  const st=byId[id];
+  if(!st)throw new Error("Missing maths step "+id);
+  const v=st.carry!=null?st.carry:st.answer;
+  if(st.carry!=null)st.usedCarry=true;
+  return v.includes(".")?v.replace(/0+$/,"").replace(/\.$/,""):v;
+ }
+ function cutNote(v,ans){
+  const a=Math.abs(v);
+  let full=a.toFixed(5);
+  if(TX(Number(full))!==TX(a))full=(Math.floor(a*100000)/100000).toFixed(5);
+  return"Cut off at 3 decimals. Casio shows "+full+"; the page cuts it to "+ans+" to match the proven program. Normal rounding would give "+W3(a)+".";
+ }
  function add(id,label,formula,build,value,o){
   o=o||{};
-  const f=o.trunc?TX:W3;
-  const answer=o.answer!=null?o.answer:(value==null?"":f(Math.abs(value)));
-  let expr=typeof build==="function"?"":build;
-  if(typeof build==="function"){
-   for(const dp of [3,4,5,6,8,10,12]){
-    expr=build(v=>P(v,dp));
-    if(value==null||o.compare)break;
-    const ev=calcMath(expr);
-    if(isFinite(ev)&&f(Math.abs(ev))===f(Math.abs(value)))break;
-   }
+  const fin=finalStep(id);
+  const dp=fin?3:DP;
+  const answer=o.answer!=null?o.answer:(value==null?"":(dp===3?(o.trunc?TX:W3)(Math.abs(value)):mathFormat(Math.abs(value),dp,false)));
+  let expr=typeof build==="function"?build(exact):build;
+  let note=o.note||"";
+  if(o.trunc)note=(note?note+" ":"")+cutNote(value,answer);
+  // Intermediate answers follow the numbers shown in that line.
+  // Output and reported results keep their actual values.
+  let ans=answer;
+  if(!fin&&o.answer==null&&value!=null&&expr){
+   const ev=calcMath(expr);
+   if(isFinite(ev))ans=mathFormat(Math.abs(ev),dp,false);
   }
-  const st={id,group,label,formula,expr,answer,note:o.note||"",z:""};
+  if(dp>3&&ans.includes("."))ans=ans.replace(/0+$/,"").replace(/\.(\d{0,2})$/,(m0,d)=>"."+d.padEnd(3,"0"));
+  const st={id,group,label,formula,expr,answer:ans,note,z:""};
+  if(o.trunc)st.trunc=true;
+  if(fin&&EXT&&value!=null){
+   const carry=mathFormat(Math.abs(value),DP,false);
+   if(Number(carry)!==Number(ans))st.carry=carry;
+  }
   if(o.z!=null)st.z="Z"+W3(o.z);
-  out.push(st);return st;
+  out.push(st);byId[id]=st;return st;
  }
  // Linear combination. Each part contributes s * v to a signed value (+ = into the part for depths).
  // The displayed expression always gives a positive magnitude.
- const V=(v,s,name)=>({s:s==null?1:s,v:Math.abs(v),name:name||""});
- const A=(z,s,name)=>V(z,((z>1e-12)?-1:1)*(s==null?1:s),(z>1e-12?name.replace(/depth$/,"")+" (in front of face)":name));
+ const V=(v,s,name,id)=>({s:s==null?1:s,v:Math.abs(v),name:name||"",id:id});
+ const A=(z,s,name,id)=>V(z,((z>1e-12)?-1:1)*(s==null?1:s),(z>1e-12?name.replace(/depth$/,"")+" (in front of face)":name),id);
+ const Cid=()=>byId.centre?"centre":undefined;
  function lin(parts,div){
   const total=parts.reduce((a,p)=>a+p.s*p.v,0);
   let arr=parts.slice();
@@ -219,7 +284,7 @@ function mathSteps(q,i){
   const join=(fn)=>arr.map((p,k)=>(k===0?"":(p.s<0?" − ":" + "))+fn(p)).join("");
   let formula=join(p=>p.name);
   if(div)formula="("+formula+") ÷ "+div;
-  const build=N=>{let e=arr.map((p,k)=>(k===0?"":(p.s<0?"−":"+"))+(p.fn?p.fn(N):N(p.v))).join("");return div?"("+e+")÷"+div:e};
+  const build=N=>{let e=arr.map((p,k)=>(k===0?"":(p.s<0?"−":"+"))+(p.fn?p.fn(N):(p.id?T(p.id):N(p.v)))).join("");return div?"("+e+")÷"+div:e};
   return{total,formula,build};
  }
  // Axial result from signed-depth parts; converts to program Z.
@@ -236,8 +301,8 @@ function mathSteps(q,i){
  const SR=q.SR,g=q.g;
 
  G("1. Start");
- add("startX","Start X","start X = bore − clearance",N=>N(q.B)+"−"+N(q.clr),q.D);
- add("startR","Start radius","start radius = start X ÷ 2",N=>N(q.D)+"÷2",q.D/2);
+ add("startX","Start X","start X = bore − start clearance",N=>N(q.B)+"−"+N(q.clr),q.D);
+ add("startR","Start radius","start radius = start X ÷ 2",N=>T("startX")+"÷2",q.D/2);
 
  G("2. Sphere passes");
  if(i.zmode==="ends"){
@@ -245,19 +310,19 @@ function mathSteps(q,i){
  }
  const prof=q.g40?"profile ":"";
  function axialPair(prefix,h,zf,zb){
-  depth(prefix+".start",prof+"start depth",[A(q.Zc,1,"centre depth"),V(h,-1,"h")],{exact:-zf});
-  depth(prefix+".end",prof+"end depth",[A(q.Zc,1,"centre depth"),V(h,1,"h")],{exact:-zb});
+  depth(prefix+".start",prof+"start depth",[A(q.Zc,1,"centre depth",Cid()),V(h,-1,"h",prefix+".h")],{exact:-zf});
+  depth(prefix+".end",prof+"end depth",[A(q.Zc,1,"centre depth",Cid()),V(h,1,"h",prefix+".h")],{exact:-zb});
  }
  q.passes.forEach((p,k)=>{
   const h=Math.sqrt(p.R*p.R-(q.D/2)*(q.D/2));
-  add("pass"+k+".h","Pass "+W3(p.R).replace(/\.?0+$/,"")+" h","h = √(R² − start radius²)",N=>"√("+N(p.R)+"²−"+N(q.D/2)+"²)",h);
+  add("pass"+k+".h","Pass "+W3(p.R).replace(/\.?0+$/,"")+" h","h = √(R² − start radius²)",N=>"√("+N(p.R)+"²−"+T("startR")+"²)",h);
   axialPair("pass"+k,h,p.zf,p.zb);
  });
  if(q.meet){
   const h=Math.sqrt(SR*SR-(q.B/2)*(q.B/2));
   add("meet.h","Sphere meets bore h","h = √(SR² − (bore ÷ 2)²)",N=>"√("+N(SR)+"²−("+N(q.B)+"÷2)²)",h);
-  depth("meet.start","Sphere meets bore start",[A(q.Zc,1,"centre depth"),V(h,-1,"h")],{exact:-q.meet.zf});
-  depth("meet.end","Sphere meets bore end",[A(q.Zc,1,"centre depth"),V(h,1,"h")],{exact:-q.meet.zb});
+  depth("meet.start","Sphere meets bore start",[A(q.Zc,1,"centre depth",Cid()),V(h,-1,"h","meet.h")],{exact:-q.meet.zf});
+  depth("meet.end","Sphere meets bore end",[A(q.Zc,1,"centre depth",Cid()),V(h,1,"h","meet.h")],{exact:-q.meet.zb});
  }
 
  G("3. Groove ends");
@@ -265,80 +330,91 @@ function mathSteps(q,i){
   add("invW","Groove width W","W = width found by bisection for depth wanted "+W3(Math.abs(q.target)),
    "",q.w,{compare:true,note:q.target<0?"Depth wanted is short of the sphere wall":""});
  }
- add("halfW","Half groove width","W ÷ 2",N=>N(q.w)+"÷2",q.w/2);
- depth("g1","Groove front depth",[A(q.Zg,1,"groove centre depth"),V(q.w/2,-1,"W ÷ 2")],{exact:-g.Z1});
- depth("g2","Groove back depth",[A(q.Zg,1,"groove centre depth"),V(q.w/2,1,"W ÷ 2")],{exact:-g.Z2});
+ add("halfW","Half groove width","W ÷ 2",N=>(q.inv?T("invW"):N(q.w))+"÷2",q.w/2);
+ depth("g1","Groove front depth",[A(q.Zg,1,"groove centre depth"),V(q.w/2,-1,"W ÷ 2","halfW")],{exact:-g.Z1});
+ depth("g2","Groove back depth",[A(q.Zg,1,"groove centre depth"),V(q.w/2,1,"W ÷ 2","halfW")],{exact:-g.Z2});
+ const WW=N=>q.inv?T("invW"):N(q.w);
 
  G("4. Groove X");
- add("rc","Clearance radius","SR − c",N=>N(SR)+"−"+N(q.c),SR-q.c);
+ add("rc","SR − "+CL,"SR − "+CL,N=>N(SR)+"−"+N(q.c),SR-q.c);
  [g.p1,g.p2].forEach((p,k)=>{
   const side=k===0?"front":"back",id="gx"+(k+1);
-  const L=lin([A(p[1],1,"groove end depth"),A(q.Zc,-1,"centre depth")]);
+  const L=lin([A(p[1],1,"groove end depth","g"+(k+1)),A(q.Zc,-1,"centre depth",Cid())]);
   const d=Math.abs(p[1]-q.Zc);
   add(id+".d","d "+side,"d = "+L.formula,L.build,d);
-  add(id,"X "+side,"X = 2 × √((SR − c)² − d²)",N=>"2√("+N(SR-q.c)+"²−"+N(d)+"²)",2*p[0],{trunc:true,note:"Cut off at 3 decimals"});
+  add(id,"X "+side,"X = 2 × √((SR − "+CL+")² − d²)",N=>"2√(("+N(SR)+"−"+N(q.c)+")²−"+T(id+".d")+"²)",2*p[0],{trunc:true});
  });
 
  G("5. Groove depth and check");
  const dr=Math.abs(g.p1[0]-g.p2[0]);
  [g.p1,g.p2].forEach((p,k)=>{
   const side=k===0?"front":"back";
-  add("rad"+(k+1),"Groove "+side+" radius",side+" radius = √((SR − c)² − d²)",
-   N=>"√("+N(SR-q.c)+"²−"+N(Math.abs(p[1]-q.Zc))+"²)",p[0]);
+  add("rad"+(k+1),(k===0?"Front":"Back")+" end, half X (from centreline)",side+" half X = √((SR − "+CL+")² − d²)",
+   N=>"√(("+N(SR)+"−"+N(q.c)+")²−"+T("gx"+(k+1)+".d")+"²)",p[0],
+   {trunc:true,note:"This is X ÷ 2, measured from the centreline, not the groove radius."});
  });
- add("dr","Radial difference","radial difference = larger radius − smaller radius",
-  N=>N(Math.max(g.p1[0],g.p2[0]))+"−"+N(Math.min(g.p1[0],g.p2[0])),dr);
- add("chord","Chord","chord = √(radial difference² + W²)",N=>"√("+N(dr)+"²+"+N(q.w)+"²)",g.d);
- add("halfChord","Half chord","chord ÷ 2",N=>N(g.d)+"÷2",g.d/2);
+ const big=g.p1[0]>=g.p2[0]?"rad1":"rad2",small=big==="rad1"?"rad2":"rad1";
+ add("dr","Difference between half X values","difference = larger half X − smaller half X",
+  N=>T(big)+"−"+T(small),dr);
+ add("chord","Chord","chord = √(difference² + W²)",N=>"√("+T("dr")+"²+"+WW(N)+"²)",g.d);
+ add("halfChord","Half chord","chord ÷ 2",N=>T("chord")+"÷2",g.d/2);
  const pass=q.r>=g.d/2-EPS;
- add("check","Groove radius check","r ≥ chord ÷ 2",N=>N(q.r)+" ≥ "+N(g.d/2),null,{answer:pass?"PASS":"FAIL",compare:true});
+ add("check","Groove radius check","r ≥ chord ÷ 2",N=>N(q.r)+" ≥ "+T("halfChord"),null,{answer:pass?"PASS":"FAIL",compare:true});
  const H=Math.sqrt(Math.max(0,q.r*q.r-(g.d/2)*(g.d/2)));
- add("arcH","Arc centre from chord","arc centre to chord = √(r² − (chord ÷ 2)²)",N=>"√("+N(q.r)+"²−("+N(g.d)+"÷2)²)",H);
+ add("arcH","Arc centre from chord","arc centre to chord = √(r² − (chord ÷ 2)²)",N=>"√("+N(q.r)+"²−("+T("chord")+"÷2)²)",H);
  const shift=H*dr/g.d;
- const midZ=(g.Z1+g.Z2)/2;
- // depth of arc centre = midpoint depth + H * (back radius - front radius) / chord
- depth("arcZ","Groove arc centre depth",[A(midZ,1,"groove centre depth"),Object.assign(V(shift,g.p2[0]>=g.p1[0]?1:-1,"arc centre to chord × radial difference ÷ chord"),{fn:N=>N(H)+"×"+N(dr)+"÷"+N(g.d)})],{exact:-g.C[1]});
- add("arcR","Groove arc centre radius","arc centre radius = (front radius + back radius) ÷ 2 − arc centre to chord × W ÷ chord",
-  N=>"("+N(g.p1[0])+"+"+N(g.p2[0])+")÷2−"+N(H)+"×"+N(q.w)+"÷"+N(g.d),g.C[0]);
+ // depth of arc centre = groove centre depth + H * (back radius - front radius) / chord
+ depth("arcZ","Groove arc centre depth",[A(q.Zg,1,"groove centre depth"),Object.assign(V(shift,g.p2[0]>=g.p1[0]?1:-1,"arc centre to chord × difference ÷ chord"),{fn:N=>T("arcH")+"×"+T("dr")+"÷"+T("chord")})],{exact:-g.C[1]});
+ add("arcR","Groove arc centre radius","arc centre radius = (front half X + back half X) ÷ 2 − arc centre to chord × W ÷ chord",
+  N=>"("+T("rad1")+"+"+T("rad2")+")÷2−"+T("arcH")+"×"+WW(N)+"÷"+T("chord"),g.C[0]);
  const dc=Math.abs(g.C[1]-q.Zc);
- const DL=lin([A(g.C[1],1,"groove arc centre depth"),A(q.Zc,-1,"centre depth")]);
+ const DL=lin([A(g.C[1],1,"groove arc centre depth","arcZ"),A(q.Zc,-1,"centre depth",Cid())]);
  add("arcD","Arc centre axial distance","axial distance = "+DL.formula,DL.build,dc);
- add("dist","Distance between centres","distance = √(arc centre radius² + axial distance²)",N=>"√("+N(g.C[0])+"²+"+N(dc)+"²)",g.dist);
+ add("dist","Distance between centres","distance = √(arc centre radius² + axial distance²)",N=>"√("+T("arcR")+"²+"+T("arcD")+"²)",g.dist);
+ const depthNote="The groove radius is r = R"+exact(q.r)+"; the depth is how far the arc cuts past the sphere wall, which is less than R"+exact(q.r)+".";
  if(g.depth< -1e-12){
-  add("depth","Groove short of sphere","short of sphere = SR − distance − r",N=>N(SR)+"−"+N(g.dist)+"−"+N(q.r),-g.depth);
+  add("depth","Groove short of sphere","short of sphere = SR − distance − r",N=>N(SR)+"−"+T("dist")+"−"+N(q.r),-g.depth,{note:depthNote});
  }else{
-  add("depth","Groove depth into SR","groove depth = distance between centres + r − SR",N=>N(g.dist)+"+"+N(q.r)+"−"+N(SR),g.depth);
+  add("depth","Groove depth into SR","groove depth = distance between centres + r − SR",N=>T("dist")+"+"+N(q.r)+"−"+N(SR),g.depth,{note:depthNote});
  }
 
  if(q.g40){
   G("6. G40 nose radius");
   const t=q.tnr;
-  add("g40.nc","Pass nose centre radius","nose centre radius = start radius − TNR",N=>N(q.D/2)+"−"+N(t),q.D/2-t);
+  add("g40.nc","Pass nose centre, half X (from centreline)","nose centre half X = start radius − TNR",N=>T("startR")+"−"+N(t),q.D/2-t,
+   {note:"This is X ÷ 2, measured from the centreline."});
   q.passes.forEach((p,k)=>{
-   const c=p.comp,rn="R"+P(p.R,3);
-   add("g40.p"+k+".r",rn+" compensated","R − TNR",N=>N(p.R)+"−"+N(t),c.R);
+   const c=p.comp,rn="R"+exact(p.R),id="g40.p"+k;
+   add(id+".r",rn+" compensated","R − TNR",N=>N(p.R)+"−"+N(t),c.R);
    const h=c.n1[1]-q.Zc;
-   add("g40.p"+k+".h",rn+" h","h = √((R − TNR)² − nose centre radius²)",N=>"√("+N(c.R)+"²−"+N(c.n1[0])+"²)",h);
-   add("g40.p"+k+".x",rn+" X","X = 2 × (nose centre radius + TNR)",N=>"2×("+N(c.n1[0])+"+"+N(t)+")",2*c.t1[0]);
-   depth("g40.p"+k+".start",rn+" start depth",[A(q.Zc,1,"centre depth"),V(h,-1,"h"),V(t,1,"TNR")],{exact:-c.t1[1]});
-   depth("g40.p"+k+".end",rn+" end depth",[A(q.Zc,1,"centre depth"),V(h,1,"h"),V(t,1,"TNR")],{exact:-c.t2[1]});
+   add(id+".h",rn+" h","h = √((R − TNR)² − nose centre half X²)",N=>"√("+T(id+".r")+"²−"+T("g40.nc")+"²)",h);
+   add(id+".x",rn+" X","X = 2 × (nose centre half X + TNR)",N=>"2×("+T("g40.nc")+"+"+N(t)+")",2*c.t1[0]);
+   depth(id+".start",rn+" start depth",[A(q.Zc,1,"centre depth",Cid()),V(h,-1,"h",id+".h"),V(t,1,"TNR")],{exact:-c.t1[1]});
+   depth(id+".end",rn+" end depth",[A(q.Zc,1,"centre depth",Cid()),V(h,1,"h",id+".h"),V(t,1,"TNR")],{exact:-c.t2[1]});
   });
   const tc=q.tc;
   add("g40.gr","Groove compensated radius","r − TNR",N=>N(q.r)+"−"+N(t),tc.R);
   [g.p1,g.p2].forEach((p,k)=>{
-   const id="g40.g"+(k+1),side=k===0?"front":"back";
+   const id="g40.g"+(k+1),side=k===0?"front":"back",Side=k===0?"Front":"Back";
    const n=k===0?tc.n1:tc.n2,tip=k===0?tc.t1:tc.t2;
    const rr=Math.abs(p[0]-g.C[0]),az=Math.abs(p[1]-g.C[1]);
    const rs=p[0]>=g.C[0]?1:-1;
-   add(id+".nr","Groove "+side+" nose centre radius",
-    "nose centre radius = arc centre radius "+(rs>0?"+":"−")+" (radius difference) × (r − TNR) ÷ r",
-    N=>N(g.C[0])+(rs>0?"+":"−")+N(rr)+"×"+N(tc.R)+"÷"+N(q.r),n[0]);
+   const rad=T("rad"+(k+1));
+   add(id+".rd",Side+" end, half X difference","half X difference = "+(rs>0?side+" half X − arc centre radius":"arc centre radius − "+side+" half X"),
+    N=>rs>0?rad+"−"+T("arcR"):T("arcR")+"−"+rad,rr,
+    {note:"Both half X values are measured from the centreline, not the groove radius."});
+   add(id+".nr",Side+" end, nose centre half X (from centreline)",
+    "nose centre half X = arc centre radius "+(rs>0?"+":"−")+" half X difference × (r − TNR) ÷ r",
+    N=>T("arcR")+(rs>0?"+":"−")+T(id+".rd")+"×"+T("g40.gr")+"÷"+N(q.r),n[0],
+    {note:"This is the nose centre X ÷ 2, measured from the centreline, not the groove radius."});
    const azShift=az*tc.R/q.r;
    // depth increases when z decreases
    const ds=p[1]<=g.C[1]?1:-1;
-   depth(id+".nd","Groove "+side+" nose centre depth",[A(g.C[1],1,"arc centre depth"),Object.assign(V(azShift,ds,"axial difference × (r − TNR) ÷ r"),{fn:N=>N(az)+"×"+N(tc.R)+"÷"+N(q.r)})],{exact:-n[1]});
-   add(id+".x","Groove "+side+" X","X = 2 × (nose centre radius + TNR)",N=>"2×("+N(n[0])+"+"+N(t)+")",2*tip[0],{trunc:true,note:"Cut off at 3 decimals"});
-   depth(id+".z","Groove "+side+" depth",[A(n[1],1,"nose centre depth"),V(t,1,"TNR")],{exact:-tip[1]});
+   const AL=lin([A(p[1],1,"groove end depth","g"+(k+1)),A(g.C[1],-1,"arc centre depth","arcZ")]);
+   add(id+".ad",Side+" end, axial difference","axial difference = "+AL.formula,AL.build,az);
+   depth(id+".nd",Side+" end, nose centre depth",[A(g.C[1],1,"arc centre depth","arcZ"),Object.assign(V(azShift,ds,"axial difference × (r − TNR) ÷ r"),{fn:N=>T(id+".ad")+"×"+T("g40.gr")+"÷"+N(q.r)})],{exact:-n[1]});
+   add(id+".x","Groove "+side+" X","X = 2 × (nose centre half X + TNR)",N=>"2×("+T(id+".nr")+"+"+N(t)+")",2*tip[0],{trunc:true});
+   depth(id+".z","Groove "+side+" depth",[A(n[1],1,"nose centre depth",id+".nd"),V(t,1,"TNR")],{exact:-tip[1]});
   });
  }
  return out;
@@ -356,9 +432,21 @@ function mathFail(i){
  if(r>=ch/2-EPS)return[];
  const f=v=>W3(Math.abs(v));
  return[
- {id:"chord",group:"5. Groove depth and check",label:"Chord",formula:"chord = √(radial difference² + W²)",expr:"√("+f(dr)+"²+"+f(w)+"²)",answer:f(ch),note:"",z:""},
- {id:"halfChord",group:"5. Groove depth and check",label:"Half chord",formula:"chord ÷ 2",expr:f(ch)+"÷2",answer:f(ch/2),note:"",z:""},
- {id:"check",group:"5. Groove depth and check",label:"Groove radius check",formula:"r ≥ chord ÷ 2",expr:f(r)+" ≥ "+f(ch/2),answer:"FAIL",note:"",z:""}
+ {id:"rad1",group:"5. Groove depth and check",label:"Front end, half X (from centreline)",formula:"front half X = √((SR − clearance ("+c+"))² − d²)",expr:"√(("+SR+"−"+c+")²−"+String(Number(Math.abs(Z1-Zc).toFixed(6)))+"²)",answer:TX(Math.sqrt(v1)),note:"This is X ÷ 2, measured from the centreline, not the groove radius.",z:"",trunc:true},
+ {id:"rad2",group:"5. Groove depth and check",label:"Back end, half X (from centreline)",formula:"back half X = √((SR − clearance ("+c+"))² − d²)",expr:"√(("+SR+"−"+c+")²−"+String(Number(Math.abs(Z2-Zc).toFixed(6)))+"²)",answer:TX(Math.sqrt(v2)),note:"This is X ÷ 2, measured from the centreline, not the groove radius.",z:"",trunc:true}
+ ].concat(failRest(Math.sqrt(v1),Math.sqrt(v2),w,r));
+}
+function failRest(a,b,w,r){
+ const f=v=>W3(Math.abs(v));
+ // The remaining failure-view steps are filled in below.
+ const A1=Number(TX(a)),B1=Number(TX(b));
+ const dr=Math.abs(A1-B1),ch=Math.hypot(dr,w);
+ const half=f(Number(f(ch))/2);
+ return[
+ {id:"dr",group:"5. Groove depth and check",label:"Difference between half X values",formula:"difference = larger half X − smaller half X",expr:f(Math.max(A1,B1))+"−"+f(Math.min(A1,B1)),answer:f(dr),note:"",z:""},
+ {id:"chord",group:"5. Groove depth and check",label:"Chord",formula:"chord = √(difference² + W²)",expr:"√("+f(dr)+"²+"+f(w)+"²)",answer:f(ch),note:"",z:""},
+ {id:"halfChord",group:"5. Groove depth and check",label:"Half chord",formula:"chord ÷ 2",expr:f(ch)+"÷2",answer:half,note:"",z:""},
+ {id:"check",group:"5. Groove depth and check",label:"Groove radius check",formula:"r ≥ chord ÷ 2",expr:f(r)+" ≥ "+half,answer:"FAIL",note:"",z:""}
  ];
 }
 if(typeof module!=="undefined")module.exports={solve,W3,TX,groove,mathSteps,mathFail,calcMath};

@@ -242,8 +242,8 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
  eq(dm["gx1.d"].expr,"18.2−12.7","d front");
  eq(dm["gx2.d"].expr,"20.2−12.7");
  eq(dm.gx2.answer,"98.767");eq(dm.gx1.answer,"99.292");
- eq(dm.gx2.expr,"2√(49.95²−7.5²)");
- eq(dm["pass2.start"].expr,"12.927−12.7");
+ eq(dm.gx2.expr,"2√((50−0.05)²−7.5²)");
+ eq(dm["pass2.start"].expr,dm["pass2.h"].answer.replace(/0+$/,"").replace(/\.$/,"")+"−12.7");
  eq(dm["pass2.start"].answer,"0.227");
  eq(dm["pass2.start"].z,"Z0.227");
  ok(/in front of the face/i.test(dm["pass2.start"].note),"explains point in front of face");
@@ -287,7 +287,7 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
    eq(M["g40.g2.z"].z,"Z"+W3(ge.Z),label+" G40 groove back Z");
    eq(M["g40.gr"].answer,W3(ge.R),label+" G40 groove radius");
   }
-  eq(M.chord.answer,W3(q.g.d));
+  eq(W3(Number(M.chord.answer)),W3(q.g.d),"chord");
   eq(W3(2*Number(M.arcR.answer)).slice(0,3),W3(2*q.g.C[0]).slice(0,3));
   near(2*Number(M.arcR.answer),2*q.g.C[0],0.00101);
   eq(M.arcZ.z,"Z"+W3(q.g.C[1]));
@@ -305,8 +305,15 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
    if(st.id!=="check"&&st.id!=="invW"){
     const ev=calcMath(st.expr);
     ok(isFinite(ev)&&ev>=-1e-9,label+" "+st.id+" calculator expression "+st.expr+" = "+ev);
-    const trunc=st.id==="gx1"||st.id==="gx2"||/^g40\.g[12]\.x$/.test(st.id);
-    eq(trunc?TX(Math.abs(ev)):W3(Math.abs(ev)),st.answer,label+" "+st.id+" typed expression gives answer: "+st.expr);
+    const trunc=st.id==="gx1"||st.id==="gx2"||st.id==="rad1"||st.id==="rad2"||/^g40\.g[12]\.x$/.test(st.id);
+    const dp=(st.answer.split(".")[1]||"").length;
+    let shown;
+    if(dp===3)shown=trunc?TX(Math.abs(ev)):W3(Math.abs(ev));
+    else{
+     const f=Math.pow(10,dp);
+     shown=(Math.round(Math.abs(ev)*f+1e-9)/f).toFixed(dp).replace(/0+$/,"").replace(/\.(\d{0,2})$/,(a,d)=>"."+d.padEnd(3,"0"));
+    }
+    eq(shown,st.answer,label+" "+st.id+" typed expression gives answer: "+st.expr);
    }
   }
  }
@@ -324,6 +331,32 @@ for(const SR of [20,35,50,80])for(const B0 of [SR*1.2,SR*1.6,SR*1.9])for(const c
  eq(map(mathSteps(solve(front),front))["gx1.d"].expr,"12.7−5","face-side d = centre − end");
  const mid=Object.assign({},B,{zmode:"ends",Zf:0.227,Zb:-25.627});
  eq(map(mathSteps(solve(mid),mid)).centre.expr,"(25.627−0.227)÷2");
+ // Wording and consistent precision in step 4-6
+ for(const comp of ["g41","g40"])for(const gmode of ["w","depth"]){
+  const i=Object.assign({},B,{comp,gmode,dep:0.33});
+  const q=solve(i),steps=mathSteps(q,i),M=map(steps);
+  eq(M.rad1.label,"Front end, half X (from centreline)");
+  eq(M.rad2.label,"Back end, half X (from centreline)");
+  for(const k of ["rad1","rad2"])ok(/X ÷ 2/.test(M[k].note)&&/not the groove radius/.test(M[k].note),k+" explains half X");
+  ok(M.depth.note.includes("r = R1.5")&&/how far the arc cuts past the sphere wall/.test(M.depth.note)&&/less than R1\.5/.test(M.depth.note),"depth note");
+  const text=steps.map(st=>[st.label,st.formula,st.note].join(" ")).join("\n");
+  ok(!/Groove (front|back) radius|(front|back) radius/i.test(text),"old half X labels removed");
+  ok(!/\bSR − c\b/.test(text),"clearance labelled");
+  ok(M.gx1.formula.includes("clearance (0.05)")&&M.rc.formula.includes("clearance (0.05)"),"live clearance label");
+  const trim=v=>v.includes(".")?v.replace(/0+$/,"").replace(/\.$/,""):v;
+  const carried=st=>trim(st.carry!=null?st.carry:st.answer);
+  eq(M.dr.expr,carried(M.rad1)+"−"+carried(M.rad2),"radial difference uses shown half X values");
+  for(const st of steps)if(st.carry!=null)ok(st.note.includes(st.carry),"extra carried digits are visible "+st.id);
+  for(const st of steps)if(st.trunc)ok(st.note.includes("Casio shows ")&&st.note.includes("cuts it to "+st.answer)&&st.note.includes("Normal rounding would give "),"cutoff explanation "+st.id);
+ }
+ eq(dm.rad1.answer,"49.646");eq(dm.rad2.answer,"49.383");
+ eq(dm.gx1.note,"Cut off at 3 decimals. Casio shows 99.29255; the page cuts it to 99.292 to match the proven program. Normal rounding would give 99.293.");
+ {
+  const i=Object.assign({},B,{c:0.1,r:1.6});
+  const M=map(mathSteps(solve(i),i));
+  ok(M.gx1.formula.includes("clearance (0.1)")&&M.gx1.expr.startsWith("2√((50−0.1)²"),"clearance follows input");
+  ok(M.depth.note.includes("R1.6"),"depth note follows groove radius");
+ }
  const fail=mathFail(Object.assign({},B,{W:3.2}));
  eq(map(fail).check.answer,"FAIL","failed groove radius check shown");
  eq(mathFail(Object.assign({},B,{})).length,0,"no failure steps for valid groove");
@@ -341,7 +374,7 @@ ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includ
 ok(/<option value="fanuc" selected>Fanuc<\/option><option value="haas">Haas<\/option>/.test(html),"controller toggle");
 ok(!/id="D"/.test(html),"no pass start diameter input");
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v3'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v4'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('href="sphere-groove/"'),"home tile");
