@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adam's Sphere Oil Groove Calculator</title>
 <link rel="stylesheet" href="app.css">
-<style>#res[hidden]{display:none!important}#maths[hidden]{display:none!important}#maths{margin-top:12px;background:var(--card,#fff);border-radius:8px;padding:10px 12px;box-shadow:0 1px 2px rgba(16,32,48,.08);font-size:.95em;line-height:1.6;overflow-wrap:anywhere}#maths .mgap{margin-top:10px}.g label{justify-content:flex-end}.g input{margin-top:auto}</style>
+<style>#diag[hidden]{display:none!important}#diag{margin-top:12px}#svg{width:100%;height:auto;display:block;background:#fff;border-radius:8px}#res[hidden]{display:none!important}#maths[hidden]{display:none!important}#maths{margin-top:12px;background:var(--card,#fff);border-radius:8px;padding:10px 12px;box-shadow:0 1px 2px rgba(16,32,48,.08);font-size:.95em;line-height:1.6;overflow-wrap:anywhere}#maths .mgap{margin-top:10px}.g label{justify-content:flex-end}.g input{margin-top:auto}</style>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#003A8C"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
 <header class="top"><a class="brand" href="../" aria-label="Lathe Calcs home"><span class="mark" aria-hidden="true"></span><span class="wordmark">Lathe Calcs</span></a><div class="pagehead"><h1>Adam's Sphere Oil Groove</h1><div class="sub"><svg class="flag" width="24" height="12" viewBox="0 0 60 30" aria-label="Union Jack"><clipPath id="uks"><path d="M0,0v30h60v-30z"/></clipPath><clipPath id="ukt"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><g clip-path="url(#uks)"><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg> Leicester, England</div></div><img class="dti-dial" src="dti-dial.svg" alt="Mitutoyo 1 µm DTI"></header>
 <div class="g">
@@ -13,6 +13,9 @@
 </div>
 <div id="err" role="alert"></div>
 <div id="res" hidden><pre id="prog"></pre><button type="button" id="copy">Copy</button></div>
+<div id="diag" hidden>
+<svg id="svg" viewBox="0 0 380 474" role="img" aria-label="Sphere oil groove diagram"></svg>
+</div>
 <div id="maths" hidden></div>
 <script>
 const W3=v=>{let x=Math.round(Math.abs(v)*1000+1e-9)/1000;if(x===0)x=0;const s=x.toFixed(3);return (v<0&&x!==0?"-":"")+s};
@@ -71,7 +74,164 @@ function mathSteps(q){
  });
  return{rc,clearance:N(q.c,10),lines,depthLines,r:N(q.r,10)};
 }
-if(typeof module!=="undefined")module.exports={solve,W3,TX,mathSteps,calcMath};
+// ---- Groove diagram ----
+function arcPts(c,a,b,rad,n,major){const a0=Math.atan2(a[0]-c[0],a[1]-c[1]),a1=Math.atan2(b[0]-c[0],b[1]-c[1]);let dd=a1-a0;while(dd>Math.PI)dd-=2*Math.PI;while(dd<-Math.PI)dd+=2*Math.PI;if(major){if(dd>0)dd-=2*Math.PI;else dd+=2*Math.PI}const o=[];for(let k=0;k<=n;k++){const t=a0+dd*k/n;o.push([c[0]+rad*Math.sin(t),c[1]+rad*Math.cos(t)])}return o}
+function diagramSvg(q){
+ const p1=q.g.p1,p2=q.g.p2,SR=q.SR;
+ const f=v=>v.toFixed(1);
+ const D=v=>String(Number(Math.abs(v).toFixed(3)));
+ const dx=p2[0]-p1[0],dz=p2[1]-p1[1],d=Math.hypot(dx,dz);
+ const hh=Math.sqrt(Math.max(0,q.r*q.r-(d/2)*(d/2)));
+ const mx=(p1[0]+p2[0])/2,mz=(p1[1]+p2[1])/2;
+ const ux=-dz/d,uz=dx/d;
+ const ca=[mx+hh*ux,mz+hh*uz],cb=[mx-hh*ux,mz-hh*uz];
+ const C=ca[0]<=cb[0]?ca:cb;
+ const arc=arcPts(C,p1,p2,q.r,60);
+ const sphere=(radius,a,b)=>{
+  const lo=Math.max(a,q.Zc-radius),hi=Math.min(b,q.Zc+radius),o=[];
+  if(lo>hi)return o;
+  for(let k=0;k<=120;k++){const z=lo+(hi-lo)*k/120;o.push([Math.sqrt(Math.max(0,radius*radius-(z-q.Zc)*(z-q.Zc))),z])}
+  return o;
+ };
+ const L=12,Rr=368,T=76,B=270;
+ let zh=q.w*.85;
+ // Keep the nearby sphere from dropping out of a steep section.
+ const zmin=q.Zg-zh,zmax=q.Zg+zh;
+ const sph=sphere(SR,zmin,zmax);
+ const radial=arc.concat([p1,p2]).map(p=>p[0]);
+ let pLo=Math.min(...radial),pHi=Math.max(...radial);
+ for(const p of sph){pLo=Math.min(pLo,p[0]);pHi=Math.max(pHi,p[0])}
+ // Limit extreme radial extent near the end of the sphere.
+ const aLo=Math.min(...arc.map(p=>p[0]),p1[0],p2[0]),aHi=Math.max(...arc.map(p=>p[0]),p1[0],p2[0]);
+ const limit=Math.max(aHi-aLo,q.w,Math.abs(p1[0]-p2[0]));
+ pLo=Math.max(pLo,aLo-limit*.3);pHi=Math.min(pHi,aHi+limit*.3);
+ const pad=Math.max(pHi-pLo,q.w)*.12;
+ pLo-=pad;pHi+=pad;
+ let sc=(Rr-L)/(zmax-zmin),sy=(B-T)/(pHi-pLo);
+ if(sc>sy)sc=sy;
+ else sy=Math.min(sy,sc*1.6);
+ const midR=(pLo+pHi)/2;
+ const px=z=>(L+Rr)/2+(z-q.Zg)*sc;
+ const py=p=>(T+B)/2-(p-midR)*sy;
+ const za=q.Zg+(L-(L+Rr)/2)/sc,zb=q.Zg+(Rr-(L+Rr)/2)/sc;
+ const wall=sphere(SR,za,zb);
+ const path=(pts,X,Y)=>pts.map((p,k)=>(k?" L":"M")+f(X(p[1]))+" "+f(Y(p[0]))).join("");
+ const line=(x1,y1,x2,y2,col,extra="")=>'<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" stroke="'+col+'" '+(extra||'stroke-width="1"')+'/>';
+ const text=(x,y,t,col,anc="start",size=12,extra="")=>'<text x="'+f(x)+'" y="'+f(y)+'" font-size="'+size+'" fill="'+col+'" text-anchor="'+anc+'" '+extra+'>'+t+'</text>';
+ const halo='paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+
+ let h='<defs><clipPath id="grooveClip"><rect x="12" y="72" width="356" height="204"/></clipPath><clipPath id="overviewClip"><rect x="12" y="326" width="356" height="98"/></clipPath></defs>';
+ h+=text(12,16,"Groove detail","#333","start",12,'font-weight="700"');
+ h+=text(368,16,"front →","#1565c0","end",12);
+ const out=q.prog.split("\n").map(l=>{const m=l.match(/X(-?\d+\.\d+)\s+Z(-?\d+\.\d+)/);return"X"+m[1]+" Z"+m[2]});
+ h+=text(10,36,"Back","#c62828","start",12,'font-weight="700"');
+ h+=text(10,52,out[1],"#c62828","start",12);
+ h+=text(370,36,"Front","#c62828","end",12,'font-weight="700"');
+ h+=text(370,52,out[0],"#c62828","end",12);
+
+ let g='';
+ if(wall.length){
+  g+='<path d="'+path(wall,px,py)+" L"+f(px(wall[wall.length-1][1]))+" 276 L"+f(px(wall[0][1]))+" 276 Z"+'" fill="#bbdefb"/>';
+  g+='<path data-part="sphere" d="'+path(wall,px,py)+'" fill="none" stroke="#1565c0" stroke-width="2"/>';
+ }
+ const inner=sphere(SR-q.c,za,zb);
+ const gap=q.c*Math.min(sc,sy),readable=gap>=3;
+ if(readable)g+='<path data-part="clearance" d="'+path(inner,px,py)+'" fill="none" stroke="#777" stroke-dasharray="5 3" stroke-width="1.2"/>';
+
+ g+=line(px(q.Zg),72,px(q.Zg),276,"#2e7d32",'stroke-dasharray="3 3" stroke-width="1"');
+ g+='<path data-part="groove" d="'+path(arc,px,py)+'" fill="none" stroke="#2e7d32" stroke-width="2.5"/>';
+
+ // Arrow along the groove arc, from front to back.
+ const A=arc[32],E=arc[36];
+ const ax=px(E[1]),ay=py(E[0]);
+ const ang=Math.atan2(ay-py(A[0]),ax-px(A[1]));
+ const tip=(a)=>f(ax-10*Math.cos(ang+a))+","+f(ay-10*Math.sin(ang+a));
+ g+='<polygon data-part="direction" points="'+f(ax)+","+f(ay)+" "+tip(.45)+" "+tip(-.45)+'" fill="#2e7d32"/>';
+
+ for(const p of [p1,p2])g+='<circle data-part="end" cx="'+f(px(p[1]))+'" cy="'+f(py(p[0]))+'" r="3.5" fill="#c62828"/>';
+ if(px(C[1])>=L&&px(C[1])<=Rr&&py(C[0])>=T&&py(C[0])<=276){
+  g+=line(px(C[1]),py(C[0]),px(arc[30][1]),py(arc[30][0]),"#6a1b9a",'stroke-dasharray="4 3" stroke-width="1"');
+  g+='<circle cx="'+f(px(C[1]))+'" cy="'+f(py(C[0]))+'" r="3" fill="#6a1b9a"/>';
+ }
+ if(0>=za&&0<=zb){
+  g+=line(px(0),72,px(0),276,"#c62828",'stroke-width="1.5"');
+ }
+ h+='<g clip-path="url(#grooveClip)">'+g+'</g>';
+
+ // Leaders from the coordinate labels to the groove ends.
+ h+=line(60,59,px(p2[1]),py(p2[0])-4,"#c62828",'stroke-dasharray="2 3" stroke-width="1"');
+ h+=line(320,59,px(p1[1]),py(p1[0])-4,"#c62828",'stroke-dasharray="2 3" stroke-width="1"');
+
+ h+=text(18,289,"SR "+D(SR),"#1565c0","start",12,halo);
+ h+=text(190,289,"G03 R"+D(q.r),"#2e7d32","middle",12,halo+' font-weight="700"');
+ if(readable)h+=text(364,289,"Clearance "+D(q.c),"#555","end",12,halo);
+
+ // Overview keeps the front face and spindle centreline visible.
+ const OT=328,OB=424,OL=22,OR=354;
+ const localLo=Math.min(q.Zc,p2[1],q.Zg),localHi=Math.max(q.Zc,p1[1],q.Zg);
+ let broken=false;
+ let lo=Math.min(localLo,0),hi=Math.max(localHi,0);
+ const localSpan=Math.max(localHi-localLo,SR*.25);
+ if(hi-lo>Math.max(4*localSpan,SR*2.5))broken=true;
+ let ox;
+ if(broken){
+  lo=localLo;hi=localHi;
+  const m=(hi-lo)*.08;
+  lo-=m;hi+=m;
+  ox=z=>OL+(z-lo)/(hi-lo)*((OR-48)-OL);
+ }else{
+  let m=(hi-lo)*.08;
+  if(m<=0)m=1;
+  lo-=m;hi+=m;
+  ox=z=>OL+(z-lo)/(hi-lo)*(OR-OL);
+ }
+ const oHi=Math.max(SR,...arc.map(p=>p[0]));
+ const oy=p=>OB-p/oHi*(OB-OT);
+ const os=sphere(SR,lo,hi);
+ let o="";
+ if(os.length){
+  o+='<path d="'+path(os,ox,oy)+" L"+f(ox(os[os.length-1][1]))+" "+OB+" L"+f(ox(os[0][1]))+" "+OB+' Z" fill="#e3f2fd"/>';
+  o+='<path d="'+path(os,ox,oy)+'" fill="none" stroke="#1565c0" stroke-width="1.6"/>';
+ }
+ h+=line(12,301,368,301,"#d5deea");
+ h+='<g clip-path="url(#overviewClip)">'+o+'</g>';
+ const faceX=broken?OR:ox(0);
+ h+=line(OL-10,OB,368,OB,"#555",'data-part="spindle" stroke-dasharray="12 3 2 3" stroke-width="1.2"');
+ h+=line(faceX,OT-3,faceX,OB+4,"#c62828",'data-part="face" stroke-width="1.8"');
+ const faceAnchor=faceX>300?"end":faceX<75?"start":"middle";
+ h+=text(faceX>300?368:faceX<75?12:faceX,319,"Front face Z0","#c62828",faceAnchor,12,halo);
+ if(broken){
+  const bx=OR-25;
+  h+=line(bx-3,OB+7,bx+3,OB-7,"#555",'stroke-width="1.5"');
+  h+=line(bx+3,OB+7,bx+9,OB-7,"#555",'stroke-width="1.5"');
+ }
+  // Put the spindle label where it crosses the fewest reference lines.
+ const obstacles=[ox(q.Zc),ox(q.Zg),faceX];
+ let spindleX=18,best=-1;
+ for(const start of [18,90,140,190,260]){
+  const score=Math.min(...obstacles.map(x=>x<start?start-x:x>start+105?x-start-105:0));
+  if(score>best){best=score;spindleX=start}
+ }
+ h+=text(spindleX,OB-7,"Spindle centreline","#555","start",11,halo);
+
+ const sx=ox(q.Zc),gx=ox(q.Zg);
+ h+=line(gx,OT+22,gx,OB,"#2e7d32",'stroke-dasharray="3 3" stroke-width="1.2"');
+ h+=line(sx,OB,sx,OB+20,"#1565c0",'stroke-width="1"');
+ h+=line(gx,OB,gx,OB+38,"#2e7d32",'stroke-dasharray="3 3" stroke-width="1"');
+ h+='<circle data-part="sphere-centre" cx="'+f(sx)+'" cy="'+OB+'" r="3.5" fill="#1565c0"/>';
+ h+='<circle data-part="groove-centre" cx="'+f(gx)+'" cy="'+OB+'" r="3" fill="#2e7d32"/>';
+ const markerLabel=(x,y,t,col)=>{
+  const w=t.length*6.4;
+  let xx=x,anc="middle";
+  if(x-w/2<10){xx=10;anc="start"}
+  else if(x+w/2>370){xx=370;anc="end"}
+  return text(xx,y,t,col,anc,12,halo);
+ };
+ h+=markerLabel(sx,OB+20,"Sphere centre depth "+D(q.Zc),"#1565c0");
+ h+=markerLabel(gx,OB+42,"Groove centre depth "+D(q.Zg),"#2e7d32");
+ return h;
+}
+if(typeof module!=="undefined")module.exports={solve,W3,TX,mathSteps,calcMath,diagramSvg};
 else{
 const $=id=>document.getElementById(id);
 const keys=["SR","Zc","Zg","W","r","c"];
@@ -91,16 +251,21 @@ function renderMaths(m){
  h+='<div>Then G03 R'+esc(m.r)+'</div>';
  box.innerHTML=h;box.hidden=false;
 }
+function draw(q){
+ const s=$("svg"),box=$("diag");if(!q){s.innerHTML="";box.hidden=true;return}
+ s.innerHTML=diagramSvg(q);box.hidden=false;
+}
 function calc(){
  $("err").textContent="";
  try{
   const q=solve(inputs());
   $("prog").textContent=q.prog;$("res").hidden=false;
   renderMaths(mathSteps(q));
+  draw(q);
   try{localStorage.setItem("spheregroove-depth",JSON.stringify(inputs()))}catch(e){}
  }catch(e){
   $("err").textContent=typeof e==="string"?e:String(e);
-  $("prog").textContent="";$("res").hidden=true;renderMaths(null);
+  $("prog").textContent="";$("res").hidden=true;renderMaths(null);draw(null);
  }
 }
 $("copy").onclick=()=>copyText($("prog").textContent,$("copy"));

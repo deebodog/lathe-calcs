@@ -89,10 +89,45 @@ for(const k of ["SR","Zc","Zg","W","r"]){
  throws(()=>S({[k]:Infinity}),"infinite "+k);
 }
 
+// ---- Diagram ----
+{
+ const vm=require("vm"),els={};
+ const el=id=>els[id]||(els[id]={id,value:"",innerHTML:"",textContent:"",hidden:false});
+ const store={};
+ const ctx={document:{getElementById:el},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},navigator:{},setTimeout,console};
+ vm.createContext(ctx);vm.runInContext(src,ctx);
+ const initial=els.svg.innerHTML;
+ eq(els.diag.hidden,false,"default diagram shown");
+ for(const t of ["Front face Z0","Spindle centreline","SR 50","Sphere centre depth 12.7","Groove centre depth 19.2","X99.292 Z-18.200","X98.767 Z-20.200","G03 R1.5"])
+  ok(initial.includes(">"+t+"<"),"default diagram label "+t);
+ for(const part of ["face","spindle","sphere","sphere-centre","groove-centre","groove","direction"])
+  ok(initial.includes('data-part="'+part+'"'),"default diagram "+part);
+ eq((initial.match(/data-part="end"/g)||[]).length,2,"two groove end points");
+
+ const set=(k,v)=>{el(k).value=String(v);el(k).oninput()};
+ set("Zg",20);
+ ok(els.svg.innerHTML!==initial&&els.svg.innerHTML.includes("Groove centre depth 20"),"diagram updates live");
+ set("c",1);ok(els.svg.innerHTML.includes('data-part="clearance"'),"readable clearance shown");
+ set("c",0);ok(!els.svg.innerHTML.includes('data-part="clearance"'),"zero clearance not drawn");
+
+ set("r",.5);
+ eq(els.diag.hidden,true,"invalid groove hides diagram");
+ eq(els.svg.innerHTML,"","invalid groove clears diagram");
+ ok(els.err.textContent.length>0,"invalid groove error");
+ set("r",1.5);eq(els.diag.hidden,false,"diagram restored");
+ set("Zg",100);eq(els.diag.hidden,true,"outside sphere hides diagram");
+
+ for(const o of [{},{Zg:6},{Zg:60,r:5},{c:1},{Zc:1000,Zg:1006.5},{Zc:1,Zg:2}]){
+  const svg=m.exports.diagramSvg(S(o));
+  ok(!/NaN|Infinity|undefined/.test(svg),"finite diagram "+JSON.stringify(o));
+ }
+ ok(html.indexOf('<div id="diag"')>html.indexOf('<div id="res"'),"diagram after output");
+}
+
 // Page
 eq([...html.matchAll(/<input[^>]*\sid="([^"]+)"/g)].map(x=>x[1]).join(","),"SR,Zc,Zg,W,r,c","only six inputs");
 eq((html.match(/<input/g)||[]).length,6);
-ok(!/<select|<svg id=|<details|<div class="out"/.test(html),"removed controls and outputs");
+ok(!/<select|<details|<div class="out"/.test(html),"removed controls and outputs");
 ok(html.includes("Sphere centre depth (positive)")&&html.includes("Groove centre depth (positive)"),"positive depth labels");
 ok(/id="c"[^>]*value="0.05"/.test(html),"default clearance field");
 ok(html.includes('<pre id="prog"></pre>'),"program output");
@@ -101,7 +136,7 @@ ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includ
 ok(!/passes|tnr|G40|breakthrough|solveW/i.test(html),"old sphere pass and other code removed");
 
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v7'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v8'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('<a href="sphere-groove/">Sphere Oil Groove</a>'),"home tile");
