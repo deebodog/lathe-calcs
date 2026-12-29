@@ -136,7 +136,7 @@ ok(html.includes("Leicester, England")&&html.includes("Union Jack")&&html.includ
 ok(!/passes|tnr|G40|breakthrough|solveW/i.test(html),"old sphere pass and other code removed");
 
 const sw=fs.readFileSync(__dirname+"/sw.js","utf8");
-ok(sw.includes("'sphere-groove-v8'"),"sw cache name");
+ok(sw.includes("'sphere-groove-v9'"),"sw cache name");
 for(const f of ["index.html","app.css","manifest.json","icon-192.png","icon-512.png","icon.svg","dti-dial.svg","sw.js"])ok(fs.existsSync(__dirname+"/"+f),"file "+f);
 const home=fs.readFileSync(__dirname+"/../index.html","utf8");
 ok(home.includes('<a href="sphere-groove/">Sphere Oil Groove</a>'),"home tile");
@@ -148,4 +148,92 @@ for(const f of ["index.html","sw.js","manifest.json","tests.js"]){
  const t=fs.readFileSync(__dirname+"/"+f,"utf8").toLowerCase();
  ok(!t.includes("bow"+"man")&&!t.includes("00"+"394")&&!t.includes("."+"cnc"),"generic "+f);
 }
-console.log("ok  sphere-groove tests:",n,"checks");
+function finish(){console.log("ok  sphere-groove tests:",n,"checks");}
+// ---- Saved values from older versions ----
+{
+ const vm=require("vm");
+ const run=data=>{
+  const els={},store=Object.assign({},data);
+  const ctx={document:{getElementById:id=>els[id]||(els[id]={id,value:"",innerHTML:"",textContent:"",hidden:false})},
+   localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},navigator:{},setTimeout,console};
+  vm.createContext(ctx);vm.runInContext(src,ctx);return els;
+ };
+ for(const mode of ["w","depth"]){
+  const old={SR:"50",B:"97.6",clr:"1",zmode:"zc",Zc:"-12.7",Rs:"49.5,50",Zg:"-19.2",gmode:mode,W:"2",r:"1.5",c:"0.05",comp:"g40",tnr:"0.4"};
+  const e=run({spheregroove:JSON.stringify(old)});
+  eq(e.err.textContent,"","old saved values "+mode);
+  eq(e.Zc.value,"12.7");eq(e.prog.textContent,q.prog);
+  eq(e.diag.hidden,false,"old saved values show diagram");
+ }
+ const e=run({spheregroove:"{bad"});
+ eq(e.prog.textContent,q.prog,"corrupt saved values use defaults");
+}
+
+// ---- Service worker updates and offline use ----
+(async()=>{
+ const vm=require("vm");
+ const swCode=fs.readFileSync(__dirname+"/sw.js","utf8");
+ const handlers={},stores=new Map(),calls=[];
+ let online=true,skipped=false,claimed=false,navigated=0,failStatus=0;
+ const base="https://example.test/lathe-calcs/sphere-groove/";
+ stores.set("sphere-groove-v8",new Map());
+ stores.set("lathecalcs-home-v18",new Map());
+ const key=r=>typeof r==="string"?new URL(r,base).href:r.url;
+ const cache=name=>{
+  if(!stores.has(name))stores.set(name,new Map());
+  const m=stores.get(name);
+  return {
+   addAll:async reqs=>{for(const r of reqs){calls.push({url:key(r),cache:r.cache});m.set(key(r),new Response("initial"))}},
+   put:async(r,v)=>{m.set(key(r),v)},
+   match:async r=>{const v=m.get(key(r));return v?v.clone():undefined}
+  };
+ };
+ const caches={
+  open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n),
+  match:async(r,o)=>{
+   for(const name of stores.keys()){
+    for(const [k,v] of stores.get(name)){
+     const a=new URL(k),b=new URL(key(r));
+     if(k===b.href||(o&&o.ignoreSearch&&a.origin+a.pathname===b.origin+b.pathname))return v.clone();
+    }
+   }
+  }
+ };
+ const ctx={URL,Request,Response,Promise,setTimeout,console,caches,
+  fetch:async(r,o={})=>{
+   if(!online)throw new Error("offline");
+   calls.push({url:key(r),cache:o.cache});
+   return new Response("latest",{status:failStatus||200});
+  },
+  self:{
+   location:{href:base+"sw.js",origin:new URL(base).origin},
+   addEventListener:(n,f)=>handlers[n]=f,
+   skipWaiting:async()=>{skipped=true},
+   clients:{claim:async()=>{claimed=true},matchAll:async()=>[{url:base,navigate:async()=>{navigated++}}]}
+  }
+ };
+ vm.createContext(ctx);vm.runInContext(swCode,ctx);
+ const life=async n=>{let p;handlers[n]({waitUntil:x=>p=x});await p};
+ const get=async(url,mode="navigate")=>{let p;const req={url,method:"GET",mode};handlers.fetch({request:req,respondWith:x=>p=x,waitUntil:()=>{}});return p};
+ await life("install");
+ ok(skipped,"new worker activates immediately");
+ ok(calls.length>0&&calls.every(c=>c.cache==="reload"),"precache bypasses HTTP cache");
+ await life("activate");
+ ok(claimed,"new worker controls open pages");
+ ok(!stores.has("sphere-groove-v8")&&stores.has("lathecalcs-home-v18"),"old cache removed, home cache kept");
+ await new Promise(r=>setTimeout(r,10));
+ eq(navigated,1,"open page refreshed after upgrade");
+ for(const url of [base,base+"index.html"]){
+  calls.length=0;
+  eq(await (await get(url)).text(),"latest","page fetched from network");
+  ok(calls[0]&&calls[0].cache==="no-store","page bypasses HTTP cache");
+ }
+ online=false;
+ eq(await (await get(base)).text(),"latest","offline page");
+ eq(await (await get(base+"?x=1")).text(),"latest","offline page with query");
+ online=true;failStatus=503;
+ eq(await (await get(base)).text(),"latest","server error falls back to cache");
+ finish();
+})().catch(e=>{console.error(e);process.exit(1)});
+
+

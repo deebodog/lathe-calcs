@@ -283,9 +283,9 @@ try{
    const mid=(num(old.Zf)+num(old.Zb))/2;
    if(isFinite(mid))$("Zc").value=Math.abs(mid);
   }
-  if(old.gmode==="depth")$("W").value="";
+  if(old.gmode==="depth"&&!(num(old.W)>0))$("W").value=defaults.W;
  }
 }catch(e){}
 calc();
 }
-</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{reg.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{})</script></body></html>
